@@ -30,3 +30,7 @@ Thumbs.db
 
 # Local MySQL data (if someone runs MySQL outside Docker)
 mysql_data/
+
+# Build artifacts
+dist/
+

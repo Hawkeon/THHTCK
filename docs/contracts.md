@@ -1,7 +1,7 @@
 # HỢP ĐỒNG DỮ LIỆU VÀ INTERFACE — CHỦ ĐỀ 02
 
 > Tài liệu này là **nguồn sự thật** cho A, B, C. Nếu code khác tài liệu, sửa code hoặc cập nhật tài liệu trước khi merge.
-> Chủ sở hữu: Lead. Người review: B (model/rules), C (DDL/load).
+> Tài liệu nền chung. Người review: B (model/rules), C (DDL/load).
 
 ---
 
@@ -37,7 +37,7 @@ mọi bước ──► etl_batch + artifacts + dq_report
 | Schema | Vai trò | Ai ghi |
 |---|---|---|
 | `payment_db` | Nguồn Finance | A tạo schema + seed |
-| `edu_dw` | Kho đích | C load; Lead tạo DDL |
+| `edu_dw` | Kho đích | C load; DDL thuộc nền chung |
 
 ### 3.1. Bảng đích
 
@@ -437,7 +437,7 @@ Một task chỉ xong khi:
 
 Muốn đổi model, cột staging, mã reject, DDL hoặc CLI:
 
-1. Báo Lead + nhóm.
+1. Báo nhóm.
 2. Ghi vào `docs/decision-log.md`.
 3. Cập nhật tài liệu + test trước.
 4. Merge contract trước, merge code sau.

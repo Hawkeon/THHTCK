@@ -2,8 +2,9 @@
 ## Vai trò: Load & Pipeline Engineer
 ### Chủ đề 02 — ETL đồng bộ và chuẩn hóa dữ liệu
 
-> **Bạn đọc trước:** `README.md`, `docs/contracts.md`, `etl/models.py`, `etl/load.py`, `etl/batch.py`, `etl/pipeline.py`, `etl/__main__.py`, `sql/warehouse/01_schema.sql`.
-> **Không cần đọc hết** `KE_HOACH_TRIEN_KHAI.md`; file này + `docs/contracts.md` là đủ để làm.
+> **File nền:** đọc `NEN_CHUNG.md` trước. Repo đã có sẵn hạ tầng, DDL, contract, config và CLI skeleton; bạn không dựng lại.
+> **Đọc thêm:** `README.md`, `docs/contracts.md`, `etl/models.py`, `etl/load.py`, `etl/batch.py`, `etl/pipeline.py`, `etl/__main__.py`, `sql/warehouse/01_schema.sql`.
+> **Không cần đọc** các tài liệu kế hoạch khác; file này + `docs/contracts.md` là đủ để làm.
 
 ---
 
@@ -24,7 +25,7 @@ Bạn dựng **tầng load, batch audit và pipeline**:
 
 ---
 
-## 2. Nền đã có (Lead + A + B)
+## 2. Nền đã có sẵn trong repo
 
 | Thành phần | Trạng thái | Ghi chú |
 |---|---|---|
@@ -38,7 +39,7 @@ Bạn dựng **tầng load, batch audit và pipeline**:
 | A | Đang làm | `extract_students`, `extract_payments` |
 | B | Đang làm | `transform_students`, `transform_payments`, `build_dq_report`, `rejects_to_rows` |
 
-> Bạn **không** sửa `etl/models.py`, `sql/warehouse/01_schema.sql`, `etl/config.py`, `etl/db.py`, `etl/extract.py`, `etl/rules.py`, `etl/transform.py`, `etl/dq.py` mà không báo Lead.
+> Bạn **không** sửa `etl/models.py`, `sql/warehouse/01_schema.sql`, `etl/config.py`, `etl/db.py`, `etl/extract.py`, `etl/rules.py`, `etl/transform.py`, `etl/dq.py` mà không báo nhóm.
 
 ---
 
@@ -57,7 +58,7 @@ Bạn dựng **tầng load, batch audit và pipeline**:
 | C09 | `README.md` | Cập nhật trạng thái, cài đặt, chạy, reset, troubleshoot, demo |
 | C10 | `scripts/run_demo.ps1`, `reset_demo.ps1` | Một lệnh chạy/reset demo |
 | C11 | `docs/test-evidence.md` | Bảng T01–T12, ảnh/log/SQL count |
-| C12 | Tích hợp + demo | Merge A/B, sửa interface, chạy end-to-end, hỗ trợ Lead làm slide |
+| C12 | Tích hợp + demo | Merge A/B, sửa interface, chạy end-to-end, hỗ trợ nhóm làm slide |
 
 ---
 
@@ -74,7 +75,7 @@ Kiểm tra `sql/warehouse/01_schema.sql`:
 - [ ] `CHECK` tiền > 0, trạng thái hợp lệ.
 - [ ] Index cho `batch_id`, `ma_sv`, `ma_giao_dich`.
 
-Nếu thiếu, báo Lead sửa trước khi code load.
+Nếu thiếu, báo nhóm sửa trước khi code load.
 
 ### Bước 2 — `load_rejects` (C02)
 
@@ -268,7 +269,7 @@ docker compose up -d
   - Merge theo thứ tự: DDL → A → B → C.
   - Sửa interface nếu lệch contract.
   - Chạy end-to-end 2 lần.
-- Gửi Lead:
+- Gửi nhóm:
   - `README.md`, `test-evidence.md`, artifact mẫu.
   - Các lỗi còn treo.
 
@@ -320,15 +321,15 @@ pytest -q
 - Không hard-code mật khẩu.
 - Không `except: pass`; lỗi phải log + batch FAILED.
 - Không load payment trước student.
-- Không tự đổi `models.py`/DDL mà không báo Lead.
+- Không tự đổi `models.py`/DDL mà không báo nhóm.
 - Không nhận bàn giao thiếu evidence.
 - Không commit `.env`.
 
 ---
 
-## 8. Bàn giao cho Lead
+## 8. Bàn giao cho nhóm
 
-Gửi Lead:
+Gửi nhóm:
 
 ```text
 Pipeline chạy end-to-end.
@@ -340,7 +341,7 @@ README: đã cập nhật.
 Known issues: ...
 ```
 
-Lead sẽ dùng số liệu này cho báo cáo, slide và checklist nộp.
+Nhóm sẽ dùng số liệu này cho báo cáo, slide và checklist nộp.
 
 ---
 
@@ -363,4 +364,4 @@ Lead sẽ dùng số liệu này cho báo cáo, slide và checklist nộp.
 | M3 | C06–C11: test, README, evidence, end-to-end | Tuần 3 |
 | M4 | C12: tích hợp, demo, video | Tuần 4 |
 
-> Khi bị block quá 30 phút: gửi Lead lỗi + file + lệnh đã chạy. Không tự đổi contract.
+> Khi bị block quá 30 phút: gửi nhóm lỗi + file + lệnh đã chạy. Không tự đổi contract.

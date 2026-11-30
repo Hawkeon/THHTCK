@@ -150,14 +150,14 @@ baicuoiky/
 ├── sql/
 │   ├── source/               # A: 01_schema.sql, 02_seed.sql
 │   └── warehouse/
-│       └── 01_schema.sql     # Lead: 6 bảng đích
+│       └── 01_schema.sql     # Nền chung: 6 bảng đích
 ├── etl/
 │   ├── __main__.py           # CLI
-│   ├── config.py             # Lead
-│   ├── db.py                 # Lead
-│   ├── logging.py            # Lead
-│   ├── models.py             # Lead (contract)
-│   ├── errors.py             # Lead
+│   ├── config.py             # Nền chung
+│   ├── db.py                 # Nền chung
+│   ├── logging.py            # Nền chung
+│   ├── models.py             # Nền chung (contract)
+│   ├── errors.py             # Nền chung
 │   ├── extract.py            # A
 │   ├── rules.py              # B
 │   ├── transform.py          # B
@@ -183,7 +183,7 @@ baicuoiky/
 | A — Source & Extract | `GIAO_VIEC_A.md` |
 | B — Transform & Data Quality | `GIAO_VIEC_B.md` |
 | C — Load & Pipeline | `GIAO_VIEC_C.md` |
-| Lead — nền chung & tích hợp | `PHIEU_GIAO_VIEC.md`, `KE_HOACH_TRIEN_KHAI.md` |
+| Nền chung & tích hợp | `NEN_CHUNG.md`, `PHIEU_GIAO_VIEC.md`, `KE_HOACH_TRIEN_KHAI.md` |
 
 **Đọc trước khi code:**
 
@@ -267,7 +267,7 @@ docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; DESCRIBE et
 
 ## 9. Ghi chú cho nhóm
 
-- Không sửa `etl/models.py`, `sql/warehouse/01_schema.sql`, `etl/config.py`, `etl/db.py` mà không báo Lead.
+- Không sửa `etl/models.py`, `sql/warehouse/01_schema.sql`, `etl/config.py`, `etl/db.py` mà không báo nhóm.
 - Không truncate bảng để chứng minh idempotency.
 - Không commit `.env`.
 - Mọi bản ghi bị loại phải vào `etl_reject`.

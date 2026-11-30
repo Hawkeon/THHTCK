@@ -2,8 +2,9 @@
 ## Vai trò: Transform & Data Quality Engineer
 ### Chủ đề 02 — ETL đồng bộ và chuẩn hóa dữ liệu
 
-> **Bạn đọc trước:** `README.md`, `docs/contracts.md`, `etl/models.py`, `etl/errors.py`, `etl/rules.py`, `etl/transform.py`, `etl/dq.py`.
-> **Không cần đọc hết** `KE_HOACH_TRIEN_KHAI.md`; file này + `docs/contracts.md` là đủ để làm.
+> **File nền:** đọc `NEN_CHUNG.md` trước. Repo đã có sẵn hạ tầng, DDL, contract, config và CLI skeleton; bạn không dựng lại.
+> **Đọc thêm:** `README.md`, `docs/contracts.md`, `etl/models.py`, `etl/errors.py`, `etl/rules.py`, `etl/transform.py`, `etl/dq.py`.
+> **Không cần đọc** các tài liệu kế hoạch khác; file này + `docs/contracts.md` là đủ để làm.
 
 ---
 
@@ -23,7 +24,7 @@ Bạn dựng **tầng transform và data quality**:
 
 ---
 
-## 2. Nền đã có (Lead + A)
+## 2. Nền đã có sẵn trong repo
 
 | Thành phần | Trạng thái | Ghi chú |
 |---|---|---|
@@ -233,11 +234,11 @@ docker compose exec mysql mysql -uetl -petl_password -e "SELECT COUNT(*) FROM ed
 
 - Không sửa dữ liệu nguồn hoặc staging.
 - Không ghi vào `dim_sinh_vien`, `fact_thanh_toan`.
-- Không tự thêm rule ngoài `docs/mapping.md` mà không báo Lead.
+- Không tự thêm rule ngoài `docs/mapping.md` mà không báo nhóm.
 - Không nuốt lỗi bằng `except: pass`.
 - Không tự “đoán” dữ liệu sai; chỉ chuẩn hóa biến thể xác định.
 - Không đọc trực tiếp CSV/MySQL nguồn; chỉ đọc staging.
-- Không sửa `models.py`, DDL, config/db mà không báo Lead.
+- Không sửa `models.py`, DDL, config/db mà không báo nhóm.
 
 ---
 
@@ -282,4 +283,4 @@ C sẽ dùng:
 | M3 | B07, B10, B11: DQ, tài liệu, evidence | Tuần 3 |
 | M4 | Viết phần báo cáo + demo reject/DQ | Tuần 4 |
 
-> Khi bị block quá 30 phút: gửi Lead lỗi + file + lệnh đã chạy. Không tự đổi contract.
+> Khi bị block quá 30 phút: gửi nhóm lỗi + file + lệnh đã chạy. Không tự đổi contract.

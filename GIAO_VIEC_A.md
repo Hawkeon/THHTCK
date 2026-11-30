@@ -2,8 +2,9 @@
 ## Vai trò: Source & Extract Engineer
 ### Chủ đề 02 — ETL đồng bộ và chuẩn hóa dữ liệu
 
-> **Bạn đọc trước:** `README.md`, `docs/contracts.md`, `etl/models.py`, `etl/extract.py`, `sql/warehouse/01_schema.sql`.
-> **Không cần đọc hết** `KE_HOACH_TRIEN_KHAI.md`; file này + `docs/contracts.md` là đủ để làm.
+> **File nền:** đọc `NEN_CHUNG.md` trước. Repo đã có sẵn hạ tầng, DDL, contract, config và CLI skeleton; bạn không dựng lại.
+> **Đọc thêm:** `README.md`, `docs/contracts.md`, `etl/models.py`, `etl/extract.py`, `sql/warehouse/01_schema.sql`.
+> **Không cần đọc** các tài liệu kế hoạch khác; file này + `docs/contracts.md` là đủ để làm.
 
 ---
 
@@ -23,7 +24,7 @@ Bạn dựng **tầng nguồn và extract**:
 
 ---
 
-## 2. Nền đã có (Lead dựng)
+## 2. Nền đã có sẵn trong repo
 
 | Thành phần | Trạng thái | Ghi chú |
 |---|---|---|
@@ -63,7 +64,7 @@ Bạn dựng **tầng nguồn và extract**:
 
 - Đọc `docs/contracts.md` mục 4 (staging), mục 6 (signatures), mục 9 (mã reject).
 - Đọc `sql/warehouse/01_schema.sql` để biết cột staging.
-- Ghi lại thắc mắc, hỏi Lead trước khi code.
+- Ghi lại thắc mắc, hỏi nhóm trước khi code.
 
 ### Bước 2 — Lập spec dữ liệu bẩn (A01)
 
@@ -242,7 +243,7 @@ python -m pip install -r requirements.txt
   - Lệnh chạy.
   - Kết quả count.
   - Link evidence.
-- Demo 5 phút cho B + Lead:
+- Demo 5 phút cho B + nhóm:
   CSV/MySQL nguồn → landing → staging.
 
 ---
@@ -266,4 +267,4 @@ python -m pip install -r requirements.txt
 | M3 | Hỗ trợ tích hợp, sửa case thiếu | Tuần 3 |
 | M4 | Viết phần báo cáo + demo extract | Tuần 4 |
 
-> Khi bị block quá 30 phút: gửi Lead lỗi + file + lệnh đã chạy. Không tự đổi contract.
+> Khi bị block quá 30 phút: gửi nhóm lỗi + file + lệnh đã chạy. Không tự đổi contract.

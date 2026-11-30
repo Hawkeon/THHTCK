@@ -183,7 +183,7 @@ baicuoiky/
 | A — Source & Extract | `GIAO_VIEC_A.md` |
 | B — Transform & Data Quality | `GIAO_VIEC_B.md` |
 | C — Load & Pipeline | `GIAO_VIEC_C.md` |
-| Nền chung & tích hợp | `NEN_CHUNG.md`, `PHIEU_GIAO_VIEC.md`, `KE_HOACH_TRIEN_KHAI.md` |
+| Nền chung | `NEN_CHUNG.md` |
 
 **Đọc trước khi code:**
 

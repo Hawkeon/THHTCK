@@ -1,0 +1,17 @@
+paths:
+  student_csv: data/raw/sinh_vien.csv
+  artifacts_dir: artifacts
+
+rules:
+  student_id_regex: '^SV\d{3}$'
+  payment_id_regex: '^GD\d{6}$'
+  semester_regex: '^\d{4}-HK[12]$'
+  max_amount: 1000000000
+  date_formats:
+    - '%d/%m/%Y'
+    - '%Y-%m-%d'
+    - '%d-%m-%Y'
+  email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+
+batch:
+  mode: full

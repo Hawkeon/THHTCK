@@ -1,0 +1,123 @@
+"""Configuration loader: .env for secrets, config/etl.yaml for paths and rules."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from dotenv import load_dotenv
+
+from .errors import ConfigError
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "etl.yaml"
+
+
+@dataclass(frozen=True)
+class DbSettings:
+    host: str
+    port: int
+    user: str
+    password: str
+    source_db: str
+    target_db: str
+
+
+@dataclass(frozen=True)
+class PathSettings:
+    student_csv: Path
+    artifacts_dir: Path
+
+
+@dataclass(frozen=True)
+class RuleSettings:
+    student_id_regex: str
+    payment_id_regex: str
+    semester_regex: str
+    max_amount: int
+    date_formats: tuple[str, ...]
+    email_regex: str
+
+
+@dataclass(frozen=True)
+class Settings:
+    db: DbSettings
+    paths: PathSettings
+    rules: RuleSettings
+    batch_mode: str = "full"
+
+
+def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
+    if key not in mapping:
+        raise ConfigError(f"Missing key '{key}' in section '{section}' of config")
+    return mapping[key]
+
+
+def _resolve_path(value: str) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else (PROJECT_ROOT / path)
+
+
+def load_settings(config_path: str | Path | None = None) -> Settings:
+    """Load settings from .env + YAML. An explicit config_path wins."""
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+    path = Path(config_path or os.getenv("ETL_CONFIG", str(DEFAULT_CONFIG_PATH)))
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    if not path.exists():
+        raise ConfigError(f"Config file not found: {path}")
+
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"Invalid YAML in {path}: {exc}") from exc
+
+    if not isinstance(raw, dict):
+        raise ConfigError(f"Config root must be a mapping: {path}")
+
+    try:
+        db = DbSettings(
+            host=os.getenv("MYSQL_HOST", "127.0.0.1"),
+            port=int(os.getenv("MYSQL_PORT", "3306")),
+            user=os.getenv("MYSQL_USER", "etl"),
+            password=os.getenv("MYSQL_PASSWORD", "etl_password"),
+            source_db=os.getenv("SOURCE_DB", "payment_db"),
+            target_db=os.getenv("TARGET_DB", "edu_dw"),
+        )
+
+        paths_raw = _require(raw, "paths", "root")
+        rules_raw = _require(raw, "rules", "root")
+
+        paths = PathSettings(
+            student_csv=_resolve_path(_require(paths_raw, "student_csv", "paths")),
+            artifacts_dir=_resolve_path(_require(paths_raw, "artifacts_dir", "paths")),
+        )
+        rules = RuleSettings(
+            student_id_regex=str(_require(rules_raw, "student_id_regex", "rules")),
+            payment_id_regex=str(_require(rules_raw, "payment_id_regex", "rules")),
+            semester_regex=str(_require(rules_raw, "semester_regex", "rules")),
+            max_amount=int(_require(rules_raw, "max_amount", "rules")),
+            date_formats=tuple(_require(rules_raw, "date_formats", "rules")),
+            email_regex=str(_require(rules_raw, "email_regex", "rules")),
+        )
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
+
+    batch_raw = raw.get("batch", {}) or {}
+    return Settings(
+        db=db,
+        paths=paths,
+        rules=rules,
+        batch_mode=str(batch_raw.get("mode", "full")),
+    )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Cached settings for normal CLI usage. Use load_settings() in tests."""
+    return load_settings()

@@ -173,6 +173,9 @@ def build_dq_report(
     students: TransformResult,
     payments: TransformResult,
     load_stats: dict,
+    settings: Settings | None = None,
+    *,
+    extra_rejects: Sequence[RejectRecord] = (),
 ) -> dict: ...
 def rejects_to_rows(rejects: list[RejectRecord]) -> list[dict]: ...
 
@@ -194,6 +197,10 @@ def load_payments(
     settings: Settings | None = None,
     connection: Any | None = None,
 ) -> LoadStats: ...
+def get_stale_rejects(
+    batch_id: str,
+    settings: Settings | None = None,
+) -> list[RejectRecord]: ...
 def get_existing_student_ids(settings: Settings | None = None) -> set[str]: ...
 
 # etl/batch.py — C
@@ -228,6 +235,10 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int: ...
 
 **Quy ước transaction:** `load_students` / `load_payments` nhận `connection` tùy chọn. Nếu có, caller sở hữu transaction; hàm **không** commit, rollback hoặc close connection đó.
 
+**Ghi chú `build_dq_report`:** `settings` tùy chọn cung cấp ngưỡng DQ (`dq.warn_below` / `dq.fail_below`) từ đúng `Settings` đang chạy; bỏ qua thì dùng `get_settings()`, nên lời gọi 3 tham số vẫn hợp lệ. `extra_rejects` (keyword-only) là reject sinh trong lúc load (`STALE_RECORD`) được cộng vào `reject_by_code` để artifact khớp `etl_reject`; nó **không** ảnh hưởng scorecard.
+
+**Ghi chú stale reject:** `load_students` / `load_payments` ghi `STALE_RECORD`/`SKIPPED` bằng connection autocommit riêng (cùng cách `load_rejects`), không ghi trên transaction dim/fact, nên reject sống sót rollback. Sau khi transaction commit, pipeline gọi `get_stale_rejects(batch_id, settings)` để đưa các dòng này vào `rejects.csv`, `reject_by_code` và `etl_batch.rejected` (xem §7, §11).
+
 **Quy ước trả về:**
 
 - `extract_*` trả số dòng đã insert vào staging.
@@ -256,6 +267,7 @@ create_batch(RUNNING)  [commit ngay]
 - `batch_id`: UUIDv4, sinh ở `pipeline.run`.
 - Batch row phải tồn tại kể cả khi pipeline lỗi.
 - Reject được ghi bằng connection riêng/autocommit để không mất khi load rollback.
+- `STALE_RECORD`/`SKIPPED` sinh trong load cũng vậy: ghi bằng connection autocommit riêng ngay sau khi upsert, **không** nằm trên transaction dim/fact; chúng sống sót rollback và được đọc lại sau commit.
 - `run_mode`: `FULL` hoặc `DRY_RUN`.
 
 ---
@@ -288,6 +300,7 @@ create_batch(RUNNING)  [commit ngay]
 | `INVALID_EMAIL` | Warning | Sai regex | Giữ dòng, email NULL |
 | `DUPLICATE` | Superseded | Trùng business key | Giữ bản mới, log bản cũ |
 | `STALE_RECORD` | Skipped | Bản mới cũ hơn bản đích | Không ghi đè |
+| `INVALID_CSV_ROW` | Reject | Số cột CSV vượt số cột header (ô dư sẽ bị `zip` cắt mất) | Loại dòng |
 | `ORPHAN_STUDENT` | Reject | Payment không có student | Loại dòng |
 | `INVALID_HEADER` | Fatal | Thiếu/sai cột CSV | Dừng batch |
 | `INVALID_SCHEMA` | Fatal | Schema bảng nguồn lệch danh sách cột kỳ vọng (`source.expected_columns`) | Dừng batch |
@@ -368,6 +381,10 @@ artifacts/run_<batch_id>/
   }
 }
 ```
+
+- `counts.json` giữ nghĩa theo tầng: `students/payments.rejected` chỉ là reject của transform; `load.*` là inserted/updated/skipped.
+- `rejects.csv` và `dq_report.reject_by_code` gồm reject transform **và** `STALE_RECORD` sinh trong load.
+- `etl_batch.rejected` là tổng audit của batch (transform + stale), khớp số dòng `rejects.csv` (trừ header) và số dòng `etl_reject` của batch. Vì vậy batch replay hiển thị tổng đầy đủ (ví dụ 120) dù `counts.json` vẫn là 22 reject transform.
 
 ---
 

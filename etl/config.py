@@ -49,6 +49,10 @@ class Settings:
     paths: PathSettings
     rules: RuleSettings
     batch_mode: str = "full"
+    # ``None`` means "section missing/empty"; consumers apply their own fallback.
+    expected_source_columns: tuple[str, ...] | None = None
+    dq_warn_below: float | None = None
+    dq_fail_below: float | None = None
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -105,6 +109,35 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             date_formats=tuple(_require(rules_raw, "date_formats", "rules")),
             email_regex=str(_require(rules_raw, "email_regex", "rules")),
         )
+
+        source_raw = raw.get("source") or {}
+        expected_raw = (
+            source_raw.get("expected_columns")
+            if isinstance(source_raw, dict)
+            else None
+        )
+        if expected_raw is None:
+            expected_columns: tuple[str, ...] | None = None
+        elif isinstance(expected_raw, (list, tuple)):
+            expected_columns = tuple(str(column) for column in expected_raw)
+        else:
+            raise ConfigError(
+                f"source.expected_columns must be a list in {path}"
+            )
+
+        dq_raw = raw.get("dq") or {}
+        if not isinstance(dq_raw, dict):
+            raise ConfigError(f"dq section must be a mapping in {path}")
+        warn_below = (
+            float(dq_raw["warn_below"])
+            if dq_raw.get("warn_below") is not None
+            else None
+        )
+        fail_below = (
+            float(dq_raw["fail_below"])
+            if dq_raw.get("fail_below") is not None
+            else None
+        )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
@@ -114,6 +147,9 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         paths=paths,
         rules=rules,
         batch_mode=str(batch_raw.get("mode", "full")),
+        expected_source_columns=expected_columns,
+        dq_warn_below=warn_below,
+        dq_fail_below=fail_below,
     )
 
 

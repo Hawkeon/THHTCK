@@ -1,0 +1,56 @@
+[
+  {
+    "ma_sv": "SV001",
+    "ho_ten": "Nguyễn Văn An",
+    "ngay_sinh": "2004-03-15",
+    "email": "a@b.com",
+    "lop": "CNTT 01",
+    "khoa": "Công nghệ thông tin",
+    "source_updated_at": "2025-01-10T08:00:00"
+  },
+  {
+    "ma_sv": "SV002",
+    "ho_ten": "Trần Thị Bình",
+    "ngay_sinh": "2004-05-20",
+    "email": "binh@example.edu.vn",
+    "lop": "CNTT02",
+    "khoa": "Công nghệ thông tin",
+    "source_updated_at": "2025-01-11T08:00:00"
+  },
+  {
+    "ma_sv": "SV005",
+    "ho_ten": "Bản mới",
+    "ngay_sinh": "2004-03-15",
+    "email": "sv5@example.edu.vn",
+    "lop": "CNTT01",
+    "khoa": "Công nghệ thông tin",
+    "source_updated_at": "2025-03-01T08:00:00"
+  },
+  {
+    "ma_sv": "SV010",
+    "ho_ten": "Email Sai",
+    "ngay_sinh": "2004-03-15",
+    "email": null,
+    "lop": "CNTT01",
+    "khoa": "Công nghệ thông tin",
+    "source_updated_at": "2025-01-16T08:00:00"
+  },
+  {
+    "ma_sv": "SV012",
+    "ho_ten": "Thiếu Email",
+    "ngay_sinh": "2004-07-01",
+    "email": null,
+    "lop": null,
+    "khoa": "Kinh tế",
+    "source_updated_at": "2025-01-18T08:00:00"
+  },
+  {
+    "ma_sv": "SV014",
+    "ho_ten": "Ngày Chuẩn",
+    "ngay_sinh": "2004-08-09",
+    "email": "sv14@example.edu.vn",
+    "lop": "CNTT03",
+    "khoa": "Công nghệ thông tin",
+    "source_updated_at": "2025-02-01T00:00:00"
+  }
+]

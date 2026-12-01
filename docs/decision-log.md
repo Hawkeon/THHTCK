@@ -21,6 +21,7 @@
 | D12 | Git | `main`, `dev`, `feat/A-extract`, `feat/B-transform`, `feat/C-load` | Nền chung | 2026-11-30 | CHỐT |
 | D13 | Không dùng pandas | Rule viết bằng Python thuần | Nền chung + B | 2026-11-30 | CHỐT |
 | D14 | Không truncate | Idempotency bằng unique + upsert | Nền chung + C | 2026-11-30 | CHỐT |
+| D15 | Mã reject `INVALID_VALUE` | Thêm mã Reject cho dữ liệu vượt độ dài cột đích (`ho_ten` 100, `lop` 20, `khoa` 100); tránh pydantic biến lỗi một dòng thành fatal cả batch | B + PM | 2026-12-01 | CHỐT |
 
 ## 2. Quyết định chờ nhóm chốt
 
@@ -57,3 +58,22 @@ Phương án thay thế:
 Người đồng ý:
 Ngày:
 ```
+
+## 5. Thay đổi contract sau đóng băng (đã chốt)
+
+### 5.1. D15 — Thêm mã reject `INVALID_VALUE`
+
+```text
+Người đề xuất: B (stream transform)
+Contract muốn đổi: docs/contracts.md §9 — thêm dòng INVALID_VALUE (Reject)
+Lý do: Cột đích giới hạn độ dài (ho_ten 100, lop 20, khoa 100). Không có mã riêng
+  thì pydantic max_length biến một dòng xấu thành fatal ValidationError của cả batch.
+  Reject từng dòng giữ đúng nguyên tắc "mọi bản ghi bị loại đều có RejectRecord".
+Ảnh hưởng: Không đổi DDL (rule_code VARCHAR(50)), không đổi models, không đổi chữ ký.
+  Chỉ B: etl/rules.py dùng mã này; DQ report đếm tự động theo mã.
+Phương án thay thế: Dùng MISSING_REQUIRED_FIELD / INVALID_STATUS — sai ngữ nghĩa.
+Người đồng ý: Chủ dự án (duyệt qua PM, 2026-12-01)
+Ngày: 2026-12-01
+Trạng thái: CHỐT
+```
+

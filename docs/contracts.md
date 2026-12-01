@@ -284,6 +284,7 @@ create_batch(RUNNING)  [commit ngay]
 | `INVALID_AMOUNT` | Reject | Không phải số, ≤ 0, > 1e9 | Loại dòng |
 | `INVALID_SEMESTER` | Reject | Sai `YYYY-HK1/HK2` | Loại dòng |
 | `INVALID_STATUS` | Reject | Không thuộc 3 giá trị | Loại dòng |
+| `INVALID_VALUE` | Reject | Vượt độ dài cột đích: `ho_ten` > 100, `lop` > 20, `khoa` > 100 ký tự | Loại dòng |
 | `INVALID_EMAIL` | Warning | Sai regex | Giữ dòng, email NULL |
 | `DUPLICATE` | Superseded | Trùng business key | Giữ bản mới, log bản cũ |
 | `STALE_RECORD` | Skipped | Bản mới cũ hơn bản đích | Không ghi đè |

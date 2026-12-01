@@ -10,14 +10,16 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pymysql
+import yaml
 
-from .config import Settings, get_settings
+from .config import PROJECT_ROOT, Settings, get_settings
 from .db import source_connection, target_connection, transaction
 from .errors import ConfigError, ExtractError
 from .logging import get_logger
@@ -190,6 +192,76 @@ def extract_students(batch_id: str, settings: Settings | None = None) -> int:
     return len(records)
 
 
+def _config_path() -> Path:
+    return Path(os.getenv("ETL_CONFIG", str(PROJECT_ROOT / "config" / "etl.yaml")))
+
+
+def _expected_source_columns(settings: Settings) -> list[str]:
+    """Read ``source.expected_columns`` from the yaml; fall back to the hardcoded list.
+
+    Assumption (spec §5.4): the yaml is the source of truth for the expected
+    source schema; when the section is missing or unreadable the columns the
+    extractor already reads (``PAYMENT_SOURCE_COLUMNS``) are used.
+    """
+    try:
+        raw = yaml.safe_load(_config_path().read_text(encoding="utf-8")) or {}
+        columns = (raw.get("source") or {}).get("expected_columns")
+    except (OSError, yaml.YAMLError):
+        columns = None
+    if not columns:
+        return list(PAYMENT_SOURCE_COLUMNS)
+    return [str(column) for column in columns]
+
+
+def verify_source_schema(settings: Settings | None = None) -> list[str]:
+    """Check ``payment_db.thanh_toan`` against ``source.expected_columns``.
+
+    Assumptions (spec §5.4):
+    - the comparison is set-based in both directions (missing and unexpected);
+    - ``id`` is part of the expected list, so the auto-increment column does not
+      false-positive;
+    - the query is a read-only ``information_schema`` lookup and this function
+      writes nothing (no landing file, no staging row);
+    - drift is fatal: it raises ``ExtractError`` starting with ``INVALID_SCHEMA:``
+      before ``extract_payments`` fetches, writes or inserts anything.
+    """
+    settings = _resolve_settings(settings)
+    expected = _expected_source_columns(settings)
+    try:
+        with source_connection(settings) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT column_name AS column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = %s AND table_name = %s
+                    ORDER BY ordinal_position
+                    """,
+                    (settings.db.source_db, "thanh_toan"),
+                )
+                actual = [
+                    row["column_name"] if isinstance(row, dict) else row[0]
+                    for row in cursor.fetchall()
+                ]
+    except ConfigError as exc:
+        raise ExtractError(f"DB_UNAVAILABLE: {exc}") from exc
+    except pymysql.MySQLError as exc:
+        raise ExtractError(
+            f"DB_UNAVAILABLE: cannot read information_schema: {exc}"
+        ) from exc
+
+    missing = [column for column in expected if column not in actual]
+    unexpected = [column for column in actual if column not in expected]
+    if missing or unexpected:
+        raise ExtractError(
+            "INVALID_SCHEMA: expected {expected}, missing {missing}, "
+            "unexpected {unexpected}".format(
+                expected=expected, missing=missing, unexpected=unexpected
+            )
+        )
+    return actual
+
+
 def _serialize_value(value: Any) -> Any:
     if isinstance(value, datetime):
         return value.strftime("%Y-%m-%d %H:%M:%S")
@@ -236,6 +308,9 @@ def extract_payments(batch_id: str, settings: Settings | None = None) -> int:
     """
     settings = _resolve_settings(settings)
     logger = get_logger(__name__)
+
+    # Fatal drift check: before any fetch, landing write or staging insert.
+    verify_source_schema(settings)
 
     records = _fetch_payment_records(settings)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 
 from .config import load_settings
@@ -10,11 +11,44 @@ from .errors import ETLError, RuleError
 from .logging import configure_logging, get_logger
 from .pipeline import CHAOS_MODES, run
 from .trace import (
+    DEFAULT_TRACE_LAST,
     render_trace_json,
     render_trace_text,
     trace_payment,
     trace_student,
 )
+
+
+def _configure_stdout_utf8() -> None:
+    """Make ``trace`` output UTF-8 even on a cp1252 Windows console.
+
+    The CLI prints Vietnamese text (``không tìm thấy ...``) and JSON with
+    ``ensure_ascii=False``. A Windows console whose locale is cp1252 would
+    otherwise raise ``UnicodeEncodeError`` and exit 1 before a retry. The
+    stream is reconfigured defensively: pytest capture objects and redirected
+    stdout may not support ``reconfigure`` (or may already be UTF-8), and that
+    is not an error.
+    """
+    stream = sys.stdout
+    reconfigure = getattr(stream, "reconfigure", None)
+    if reconfigure is None:
+        return
+    try:
+        reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        # Capture streams that cannot be reconfigured keep their own encoding;
+        # callers must still receive their output untouched.
+        pass
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be non-negative")
+    return number
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -50,6 +84,16 @@ def build_parser() -> argparse.ArgumentParser:
     trace_group.add_argument("--ma-sv", dest="ma_sv", default=None)
     trace_group.add_argument("--ma-giao-dich", dest="ma_giao_dich", default=None)
     trace_parser.add_argument("--json", action="store_true")
+    trace_parser.add_argument(
+        "--last",
+        type=_non_negative_int,
+        default=DEFAULT_TRACE_LAST,
+        metavar="N",
+        help=(
+            "limit staging/reject history to the N most recent matching "
+            f"batches (default {DEFAULT_TRACE_LAST}; 0 = all)"
+        ),
+    )
     trace_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
 
     trend_parser = subparsers.add_parser(
@@ -61,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    _configure_stdout_utf8()
     parser = build_parser()
     args = parser.parse_args(argv)
     configure_logging()
@@ -77,9 +122,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "trace":
             settings = load_settings(args.config)
             if args.ma_sv:
-                result = trace_student(args.ma_sv, settings)
+                result = trace_student(args.ma_sv, settings, last=args.last)
             else:
-                result = trace_payment(args.ma_giao_dich, settings)
+                result = trace_payment(
+                    args.ma_giao_dich, settings, last=args.last
+                )
             print(
                 render_trace_json(result)
                 if args.json

@@ -1,0 +1,61 @@
+ma_sv,ho_ten,ngay_sinh,email,lop,khoa,updated_at
+ sv-1 ,Trần Văn Ngân,2003-04-05, SV001@Example.EDU.VN ,MMT1,Công nghệ thông tin,2025-01-11 08:00:00
+SV-002,Đỗ Thị Trang,03-01-2002,sv002@example.edu.vn ,CNTT2,Kỹ thuật phần mềm,2025-01-12 08:00:00
+sv_3,Đỗ Anh Bình,21/12/2003,sv003@example.edu.vn,MMT1,Mạng máy tính,2025-01-13 08:00:00
+ 4 ,Đặng Minh Trung,2004-01-25,sv004@example.edu.vn,CNTT2,An toàn thông tin,2025-01-14 08:00:00
+SV005,  Vũ Gia Hương ,04-06-2003,sv005@example.edu.vn,CNTT1,An toàn thông tin,2025-01-15 08:00:00
+SV006,Trần Bảo Quỳnh,24/01/2004,sv006@example.edu.vn,HTTT1,Mạng máy tính,2025-01-16 08:00:00
+ sv-7 ,Trần Thanh Hà,2004-11-20,sv007@example.edu.vn,KTPM1,Mạng máy tính,2025-01-17 08:00:00
+SV-008,Phạm Thị Chi,03-05-2003,sv008@example.edu.vn,CNTT2,Công nghệ thông tin,2025-01-18 08:00:00
+sv_9,Đặng Gia Tú,12/03/2004,sv009@example.edu.vn,KTPM1,Kỹ thuật phần mềm,2025-01-19 08:00:00
+ 10 ,  Hoàng Thị Khánh ,2003-03-15,,HTTT1,Hệ thống thông tin,2025-01-20 08:00:00
+SV011,Đỗ Minh Phúc,27-04-2002, SV011@Example.EDU.VN ,,Công nghệ thông tin,2025-01-21 08:00:00
+SV012,Vũ Thanh Ngân,19/04/2002,sv012@example.edu.vn ,MMT1,Hệ thống thông tin,2025-01-22 08:00:00
+ sv-13 ,Phạm Quốc Thảo,2005-03-09,sv013@example.edu.vn,CNTT2,,2025-01-23 08:00:00
+SV-014,Phạm Ngọc Nhi,19-12-2004,sv014@example.edu.vn,HTTT1,Mạng máy tính,2025-01-24 08:00:00
+sv_15,  Đặng Bảo Minh ,16/09/2003,sv015@example.edu.vn,CNTT1,Công nghệ thông tin,2025-01-25 08:00:00
+ 16 ,Trần Hữu Khánh,2005-10-03,sv016@example.edu.vn,HTTT1,An toàn thông tin,2025-01-26 08:00:00
+SV017,Ngô Quốc Khoa,28-09-2004,sv017@example.edu.vn,CNTT1,Công nghệ thông tin,2025-01-27 08:00:00
+SV018,Đỗ Gia Quân,14/05/2002,sv018@example.edu.vn,CNTT2,An toàn thông tin,2025-01-28 08:00:00
+ sv-19 ,Nguyễn Gia Yến,2003-09-04,sv019@example.edu.vn,MMT1,Hệ thống thông tin,2025-01-29 08:00:00
+SV-020,  Đỗ Anh Long ,25-06-2003,,CNTT2,Mạng máy tính,2025-01-30 08:00:00
+sv_21,Đỗ Văn Phúc,04/01/2005, SV021@Example.EDU.VN ,KTPM1,Hệ thống thông tin,2025-01-31 08:00:00
+ 22 ,Phạm Văn Nam,2002-02-24,sv022@example.edu.vn ,,An toàn thông tin,2025-02-01 08:00:00
+SV023,Trần Ngọc Hùng,16-11-2003,sv023@example.edu.vn,ATTT1,Kỹ thuật phần mềm,2025-02-02 08:00:00
+SV024,Hoàng Ngọc Trang,25/09/2003,sv024@example.edu.vn,MMT1,Kỹ thuật phần mềm,2025-02-03 08:00:00
+ sv-25 ,  Hoàng Thanh Sơn ,2005-09-15,sv025@example.edu.vn,CNTT1,Kỹ thuật phần mềm,2025-02-04 08:00:00
+SV-026,Phạm Thị Quân,18-10-2002,sv026@example.edu.vn,CNTT2,,2025-02-05 08:00:00
+sv_27,Ngô Minh An,21/12/2002,sv027@example.edu.vn,CNTT1,Kỹ thuật phần mềm,2025-02-06 08:00:00
+ 28 ,Trần Văn Quân,2002-09-08,sv028@example.edu.vn,KTPM1,An toàn thông tin,2025-02-07 08:00:00
+SV029,Phạm Ngọc Hùng,26-04-2005,sv029@example.edu.vn,HTTT1,An toàn thông tin,2025-02-08 08:00:00
+SV030,  Phạm Thị Hải ,14/06/2005,,HTTT1,An toàn thông tin,2025-02-09 08:00:00
+ sv-31 ,Nguyễn Thị Dũng,2005-12-11, SV031@Example.EDU.VN ,CNTT1,Kỹ thuật phần mềm,2025-02-10 08:00:00
+SV-032,Phạm Minh Nhi,14-03-2005,sv032@example.edu.vn ,CNTT2,Hệ thống thông tin,2025-02-11 08:00:00
+sv_33,Bùi Minh Giang,04/09/2005,sv033@example.edu.vn,,Công nghệ thông tin,2025-02-12 08:00:00
+ 34 ,Đỗ Văn Hà,2003-03-14,sv034@example.edu.vn,HTTT1,An toàn thông tin,2025-02-13 08:00:00
+SV035,  Phạm Thanh Dũng ,01-07-2003,sv035@example.edu.vn,HTTT1,Hệ thống thông tin,2025-02-14 08:00:00
+SV036,Bùi Gia Trang,07/03/2005,sv036@example.edu.vn,KTPM1,Kỹ thuật phần mềm,2025-02-15 08:00:00
+ sv-37 ,Nguyễn Anh Nhi,2002-12-11,sv037@example.edu.vn,CNTT1,Công nghệ thông tin,2025-02-16 08:00:00
+SV-038,Ngô Quốc Yến,17-01-2003,sv038@example.edu.vn,CNTT1,Kỹ thuật phần mềm,2025-02-17 08:00:00
+sv_39,Trần Anh Giang,04/07/2003,sv039@example.edu.vn,ATTT1,,2025-02-18 08:00:00
+ 40 ,  Phạm Anh Chi ,2002-07-22,,ATTT1,Mạng máy tính,2025-02-19 08:00:00
+SV041,Đỗ Bảo Nga,23-11-2003, SV041@Example.EDU.VN ,KTPM1,Kỹ thuật phần mềm,2025-02-20 08:00:00
+SV042,Hoàng Thanh Hùng,11/08/2004,sv042@example.edu.vn ,CNTT1,Công nghệ thông tin,2025-02-21 08:00:00
+ sv-43 ,Bùi Anh Hải,2002-09-07,sv043@example.edu.vn,ATTT1,Hệ thống thông tin,2025-02-22 08:00:00
+SV-044,Lê Bảo Giang,10-06-2003,sv044@example.edu.vn,,Kỹ thuật phần mềm,2025-02-23 08:00:00
+sv_45,  Bùi Ngọc Phong ,27/11/2002,sv045@example.edu.vn,ATTT1,Hệ thống thông tin,2025-02-24 08:00:00
+ 46 ,Trần Hữu Nga,2002-02-24,sv046@example.edu.vn,ATTT1,Kỹ thuật phần mềm,2025-02-25 08:00:00
+SV047,Hoàng Gia Mai,22-04-2004,sv047@example.edu.vn,MMT1,Hệ thống thông tin,2025-02-26 08:00:00
+SV048,Đỗ Quốc Nga,21/02/2002,sv048@example.edu.vn,HTTT1,Hệ thống thông tin,2025-02-27 08:00:00
+ sv-49 ,Nguyễn Văn Quân,2003-11-09,sv049@example.edu.vn,CNTT2,An toàn thông tin,2025-02-28 08:00:00
+SV-050,  Đỗ Thanh An ,23-02-2002,,CNTT2,Mạng máy tính,2025-03-01 08:00:00
+SV010,  Hoàng Thị Khánh ,2003-03-15,,HTTT1,Hệ thống thông tin,2025-06-01 19:00:00
+SV020,  Đỗ Anh Long ,25-06-2003,,CNTT2,Mạng máy tính,2025-06-02 05:00:00
+SV051,Nguyễn Thị Lỗi Ngày,31/02/2024,sv051@example.edu.vn,CNTT1,Công nghệ thông tin,2025-02-01 08:00:00
+SV052,Trần Văn Lỗi Ngày,2024-13-01,sv052@example.edu.vn,CNTT2,Kỹ thuật phần mềm,2025-02-02 08:00:00
+,Phạm Văn Không Mã,20/05/2004,sv055a@example.edu.vn,KTPM1,Kỹ thuật phần mềm,2025-02-03 08:00:00
+,Trần Thị Không Mã,21/06/2004,sv055b@example.edu.vn,HTTT1,Hệ thống thông tin,2025-02-04 08:00:00
+SV12A,Lê Văn Sai Mã,22/07/2004,sv057@example.edu.vn,ATTT1,An toàn thông tin,2025-02-05 08:00:00
+SV053,Lê Văn Sai Email,10/10/2004,abc@,MMT1,Mạng máy tính,2025-02-06 08:00:00
+SV054,Hoàng Thị Tương Lai,01/01/2099,sv054@example.edu.vn,CNTT1,Công nghệ thông tin,2025-02-07 08:00:00
+SV055,,12/12/2004,sv055@example.edu.vn,CNTT2,Kỹ thuật phần mềm,2025-02-08 08:00:00

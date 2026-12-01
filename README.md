@@ -367,6 +367,7 @@ Quyết định kiến trúc: `docs/decision-log.md` D17–D20; sơ đồ: `docs
 
 ```bash
 python -m etl trace --ma-sv SV005
+python -m etl trace --ma-sv SV005 --last 10
 python -m etl trace --ma-giao-dich GD000005 --json
 ```
 
@@ -374,7 +375,17 @@ In timeline của một khóa qua staging, `etl_reject` và bảng đích, kèm 
 (`status`, `run_mode`, thời điểm). Key được chuẩn hóa bằng `etl/rules.py`, nên
 `sv-5` cũng tìm ra `SV005`. Trace chỉ chạy SELECT trên `edu_dw` — test
 `tests/test_trace.py` so `COUNT(*)` của 5 bảng trước/sau để chứng minh.
-Exit code: `0` tìm thấy, `1` không tìm thấy hoặc key sai định dạng.
+
+`--last N` giới hạn lịch sử staging/reject ở **N batch khớp gần nhất** (mặc
+định `3`), xếp theo `etl_batch.started_at` với `batch_id` làm tie-breaker; dòng
+đích luôn được kiểm tra. `--last 0` trả lại toàn bộ lịch sử khớp. Đây chỉ là
+giới hạn hiển thị/đọc của trace: **không có pruning** — staging và `etl_reject`
+vẫn được giữ nguyên trong kho để audit; xóa dữ liệu là việc của chính sách lưu
+trữ, không phải của trace.
+
+Exit code: `0` tìm thấy, `1` không tìm thấy hoặc key sai định dạng. Stdout của
+`trace` luôn được đặt UTF-8 tại runtime, nên console Windows cp1252 vẫn in
+đúng tiếng Việt và JSON mà không cần `PYTHONUTF8` hay `chcp`.
 
 ### 11.2. `python -m etl run --chaos` — kịch bản lỗi tất định
 
@@ -401,6 +412,10 @@ python scripts/acceptance.py --reset     # CHỈ chủ dự án: xoá volume MyS
 Chạy pytest, run 1, run 2, ba kịch bản chaos, trace T08/T09, DQ T10/T11 và
 drift T12; mọi kết quả đọc từ exit code / DB / artifact JSON, không đoán log.
 Ghi `docs/evidence/acceptance-report.md` và `docs/evidence/report-tables.md`.
+Artifact của T03–T07 (và T11 dùng chung) nằm bền vững dưới
+`docs/evidence/runs/run_<batch_id>/` và được commit, nên mỗi batch id được báo
+cáo trích dẫn đều có file thật phía sau; T11 kiểm tra bảng trend có đúng batch
+id của run 1 và run 2 vừa chạy.
 Exit code: `0` chỉ khi mọi dòng bắt buộc PASS; dòng SKIP (stream chưa merge)
 được liệt kê riêng và không tính PASS. `--reset` phá volume dùng chung — không
 chạy khi còn worker khác.

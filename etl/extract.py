@@ -7,7 +7,6 @@ validation belong to stream B.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
 import shutil
@@ -18,6 +17,7 @@ from typing import Any
 import pymysql
 
 from .config import Settings, get_settings
+from .csv_utils import pad_cells, parse_record, split_records
 from .db import source_connection, target_connection, transaction
 from .errors import ConfigError, ExtractError
 from .logging import get_logger
@@ -70,8 +70,14 @@ def _parse_student_csv(
 ) -> tuple[bytes, str, list[dict[str, Any]]]:
     """Read and validate the CSV header, returning bytes, hash and raw records.
 
-    BOM is handled by decoding as ``utf-8-sig``. No field value is normalized
-    or validated here; every data line is kept as-is (blank lines are skipped).
+    BOM is handled by decoding as ``utf-8-sig``. The whole decoded text is
+    parsed as CSV: one record per logical CSV row, so a quoted field with an
+    embedded CRLF/LF stays inside its record. Blank records are skipped and
+    short rows are padded. No field value is normalized or validated here.
+
+    A malformed data record (strict ``csv`` error) does not abort the batch:
+    the consumed raw text is stored as a staging row with empty cells, and
+    transform classifies it as ``INVALID_CSV_ROW`` from the raw line.
     """
     try:
         raw_bytes = path.read_bytes()
@@ -89,46 +95,38 @@ def _parse_student_csv(
 
     digest = hashlib.sha256(raw_bytes).hexdigest()
 
-    header_line: str | None = None
-    data_lines: list[str] = []
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if header_line is None:
-            header_line = line
-        else:
-            data_lines.append(line)
+    # One entry per logical CSV record; embedded newlines stay inside it.
+    raw_records = [record for record in split_records(text) if record.strip()]
 
-    if header_line is None:
+    if not raw_records:
         raise ExtractError(
             f"INVALID_HEADER: {path} is empty, expected header "
             f"{list(STUDENT_HEADER)}"
         )
 
-    try:
-        header = next(csv.reader([header_line]), [])
-    except csv.Error as exc:
-        raise ExtractError(f"INVALID_HEADER: cannot parse header: {exc}") from exc
+    header_record = parse_record(raw_records[0])
+    if header_record.is_malformed:
+        raise ExtractError(
+            f"INVALID_HEADER: cannot parse header: {header_record.error}"
+        )
 
-    header = [cell.strip() for cell in header]
+    header = [cell.strip() for cell in header_record.cells]
     if tuple(header) != STUDENT_HEADER:
         raise ExtractError(
             f"INVALID_HEADER: expected {list(STUDENT_HEADER)}, got {header}"
         )
 
     records: list[dict[str, Any]] = []
-    for row_no, line in enumerate(data_lines, start=1):
-        try:
-            values = next(csv.reader([line]), [])
-        except csv.Error as exc:
-            raise ExtractError(
-                f"INVALID_HEADER: cannot parse CSV data row {row_no}: {exc}"
-            ) from exc
-        if len(values) < len(STUDENT_HEADER):
-            values = values + [""] * (len(STUDENT_HEADER) - len(values))
+    for row_no, raw_line in enumerate(raw_records[1:], start=1):
+        parsed = parse_record(raw_line)
+        values = (
+            ("",) * len(STUDENT_HEADER)
+            if parsed.is_malformed
+            else pad_cells(parsed.cells, len(STUDENT_HEADER))
+        )
         row = dict(zip(STUDENT_HEADER, values))
         row["row_no"] = row_no
-        row["raw_line"] = line
+        row["raw_line"] = raw_line
         records.append(row)
 
     return raw_bytes, digest, records

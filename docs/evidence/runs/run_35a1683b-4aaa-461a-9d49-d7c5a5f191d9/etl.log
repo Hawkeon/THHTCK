@@ -1,0 +1,13 @@
+2026-12-01 23:07:04,838 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl | Pipeline start: batch=35a1683b-4aaa-461a-9d49-d7c5a5f191d9 mode=FULL
+2026-12-01 23:07:04,838 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl | Chaos scenario: mid_load
+2026-12-01 23:07:04,852 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.batch | Created batch 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 (mode=FULL)
+2026-12-01 23:07:04,870 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\docs\evidence\runs\run_35a1683b-4aaa-461a-9d49-d7c5a5f191d9\landing\students.csv
+2026-12-01 23:07:04,916 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.extract | Extracted payments: rows=60 source=payment_db.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\docs\evidence\runs\run_35a1683b-4aaa-461a-9d49-d7c5a5f191d9\landing\payments.jsonl
+2026-12-01 23:07:04,928 | WARNING | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.transform | invalid optional email; storing NULL (row_no=58): abc@
+2026-12-01 23:07:04,928 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.transform | transform_students input=60 valid=51 rejected=9 warnings=1
+2026-12-01 23:07:04,942 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.transform | transform_payments input=60 valid=47 rejected=13
+2026-12-01 23:07:04,974 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.load | Wrote 22 reject rows for batch 35a1683b-4aaa-461a-9d49-d7c5a5f191d9
+2026-12-01 23:07:04,992 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.load | Wrote 51 reject rows for batch 35a1683b-4aaa-461a-9d49-d7c5a5f191d9
+2026-12-01 23:07:04,992 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.load | Students load: inserted=0 updated=0 skipped=51
+2026-12-01 23:07:04,993 | ERROR | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl | Pipeline failed: chaos mid_load: injected failure after students, before payments
+2026-12-01 23:07:05,018 | INFO | 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 | etl.batch | Finished batch 35a1683b-4aaa-461a-9d49-d7c5a5f191d9 (status=FAILED)

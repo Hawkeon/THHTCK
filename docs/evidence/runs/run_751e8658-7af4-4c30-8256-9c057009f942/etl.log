@@ -1,0 +1,11 @@
+2026-12-01 23:07:03,672 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl | Pipeline start: batch=751e8658-7af4-4c30-8256-9c057009f942 mode=FULL
+2026-12-01 23:07:03,673 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl | Chaos scenario: target_down
+2026-12-01 23:07:03,686 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.batch | Created batch 751e8658-7af4-4c30-8256-9c057009f942 (mode=FULL)
+2026-12-01 23:07:03,726 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\docs\evidence\runs\run_751e8658-7af4-4c30-8256-9c057009f942\landing\students.csv
+2026-12-01 23:07:03,758 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.extract | Extracted payments: rows=60 source=payment_db.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\docs\evidence\runs\run_751e8658-7af4-4c30-8256-9c057009f942\landing\payments.jsonl
+2026-12-01 23:07:03,770 | WARNING | 751e8658-7af4-4c30-8256-9c057009f942 | etl.transform | invalid optional email; storing NULL (row_no=58): abc@
+2026-12-01 23:07:03,771 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.transform | transform_students input=60 valid=51 rejected=9 warnings=1
+2026-12-01 23:07:03,785 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.transform | transform_payments input=60 valid=47 rejected=13
+2026-12-01 23:07:03,818 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.load | Wrote 22 reject rows for batch 751e8658-7af4-4c30-8256-9c057009f942
+2026-12-01 23:07:03,819 | ERROR | 751e8658-7af4-4c30-8256-9c057009f942 | etl | Pipeline failed: DB_UNAVAILABLE: chaos target_down (simulated outage at load boundary)
+2026-12-01 23:07:03,843 | INFO | 751e8658-7af4-4c30-8256-9c057009f942 | etl.batch | Finished batch 751e8658-7af4-4c30-8256-9c057009f942 (status=FAILED)

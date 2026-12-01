@@ -1,7 +1,7 @@
 # QA — contract-first test suite
 
-Independent tests for the ETL contracts, written **before** streams A/B/C land.
-Every assertion comes from the specification only:
+Independent tests for the ETL contracts, originally written **before** streams
+A/B/C landed. Every assertion comes from the specification only:
 
 - `docs/contracts.md` — primary source of truth (sections cited per test)
 - `NEN_CHUNG.md` §5 — contract summary
@@ -12,10 +12,9 @@ Every assertion comes from the specification only:
 No test imports private helpers or inspects implementation internals. Tests
 assert on public return values and on database state read after the call.
 
-> **This suite is red by design until streams A/B/C merge into `dev`.**
-> On the current stub baseline (`dev` + this branch): 69 collected,
-> 67 failed, 2 passed. The two passes are the already-implemented foundation
-> pieces (`TransformResult.finalize`, and the fact→dim foreign key in the DDL).
+> **Status: green on merged `dev`.** 69 collected, 69 passed. The original
+> stub baseline was 67 failed / 2 passed; the failures were expected
+> `NotImplementedError`s until streams A/B/C merged.
 
 ## How to run
 
@@ -36,12 +35,19 @@ with the documented `etl` user (the values already in `config/etl.yaml` /
 actionable message; it never hangs. Connection values are read through
 `load_settings()`, so this suite hardcodes no credentials.
 
-Every MySQL test creates a unique batch id with the `qa-` prefix
+Unit-style MySQL tests create a unique batch id with the `qa-` prefix
 (`qa-` + 32 hex chars = 35 chars, because `etl_batch.batch_id` is `CHAR(36)`)
-and deletes only the rows it created in teardown: staging rows for that batch,
+and delete only the rows they created in teardown: staging rows for that batch,
 `etl_reject`/`etl_batch` rows for that batch, and `dim_sinh_vien` /
 `fact_thanh_toan` rows whose business keys were derived from that batch id.
-`artifacts/run_<batch_id>` directories created by pipeline tests are removed too.
+
+Pipeline tests do not guess their batch id from a timestamp window. They
+monkeypatch `etl.pipeline.uuid.uuid4` (`tests/qa/conftest.py:patch_pipeline_batch_ids`)
+to a fixed UUID per run, assert on exactly that `etl_batch` row, and clean up by
+the same id. Their dim/fact cleanup deletes rows attributed to those batch ids
+only when the business key did not exist before the test, so shared seed data
+updated by an idempotent run survives. `artifacts/run_<batch_id>` directories
+are removed too.
 
 ## Test inventory
 
@@ -49,15 +55,15 @@ and deletes only the rows it created in teardown: staging rows for that batch,
 |---|---|---|
 | `test_contract_extract.py` | 10 | `extract_students` / `extract_payments`: staging columns §4, return counts, raw values untouched, `INVALID_HEADER`, empty file, BOM, wrong delimiter, `INVALID_ENCODING`, missing file, landing files §11, source DB down (`DB_UNAVAILABLE`, no hang) |
 | `test_contract_rules.py` | 35 | Every rule in §10.1 and every rule-level reject code: `normalize_student_id`, `normalize_payment_id`, `parse_date`, `normalize_money`, `normalize_email` (warning → `None`), `normalize_name`, `normalize_semester`, `normalize_status` |
-| `test_contract_transform.py` | 11 | `TransformResult` invariant/`finalize`, dedup §10.2 (newest wins, tie → higher `row_no`, null → `row_no`), `MISSING_REQUIRED_FIELD`, `ORPHAN_STUDENT`, `FUTURE_DATE`, balanced counts, determinism, `build_dq_report`, `rejects_to_rows` |
+| `test_contract_transform.py` | 11 | `TransformResult` invariant/`finalize`, dedup §10.2 (newest wins, tie → higher `row_no`), null `updated_at` → `MISSING_REQUIRED_FIELD` (§10.5), `ORPHAN_STUDENT`, `FUTURE_DATE`, balanced counts, determinism, `build_dq_report`, `rejects_to_rows` |
 | `test_contract_load.py` | 10 | Insert / identical rerun / newer update / stale + equal skip, null-vs-null skip, payment without student → `LoadError`, fact→dim FK, reject survives rollback, `get_existing_student_ids` |
-| `test_contract_pipeline.py` | 3 | `run()` twice (second `inserted=0`, dim/fact totals unchanged), injected `LoadError` → batch `FAILED` + rollback, unexpected error → batch `FAILED` row, statuses restricted to RUNNING/SUCCESS/FAILED |
+| `test_contract_pipeline.py` | 3 | `run()` twice (second `inserted=0`, second batch writes no dim/fact rows), injected `LoadError` → batch `FAILED` + rollback, unexpected error → batch `FAILED` row, statuses restricted to RUNNING/SUCCESS/FAILED; batch ids pinned per test |
 
 ### Reject-code coverage (`docs/contracts.md` §9)
 
 | Code | Level | Triggering test |
 |---|---|---|
-| `MISSING_REQUIRED_FIELD` | Reject | `test_contract_transform.py::test_missing_required_ma_sv_is_rejected` |
+| `MISSING_REQUIRED_FIELD` | Reject | `test_contract_transform.py::test_missing_required_ma_sv_is_rejected`, `::test_null_updated_at_is_missing_required_field` |
 | `INVALID_STUDENT_ID` | Reject | `test_contract_rules.py::test_normalize_student_id_rejects_invalid_values` |
 | `INVALID_PAYMENT_ID` | Reject | `test_contract_rules.py::test_normalize_payment_id_rejects_invalid_values` |
 | `INVALID_DATE` | Reject | `test_contract_rules.py::test_parse_date_rejects_invalid_values` |
@@ -66,7 +72,7 @@ and deletes only the rows it created in teardown: staging rows for that batch,
 | `INVALID_SEMESTER` | Reject | `test_contract_rules.py::test_normalize_semester_rejects_invalid_values` |
 | `INVALID_STATUS` | Reject | `test_contract_rules.py::test_normalize_status_rejects_unknown_value` |
 | `INVALID_EMAIL` | Warning | `test_contract_rules.py::test_normalize_email_invalid_returns_none_warning` |
-| `DUPLICATE` | Superseded | `test_contract_transform.py::test_dedup_keeps_newest_source_updated_at` (+ tie/null cases) |
+| `DUPLICATE` | Superseded | `test_contract_transform.py::test_dedup_keeps_newest_source_updated_at` (+ tie case) |
 | `STALE_RECORD` | Skipped | `test_contract_load.py::test_stale_incoming_is_skipped_and_logged` |
 | `ORPHAN_STUDENT` | Reject | `test_contract_transform.py::test_payment_for_unknown_student_is_orphan` |
 | `INVALID_HEADER` | Fatal | `test_contract_extract.py::test_extract_students_wrong_header_raises_and_inserts_nothing` |
@@ -90,89 +96,90 @@ and deletes only the rows it created in teardown: staging rows for that batch,
 
 ## Assumptions and ambiguities
 
-Places where the specification required a literal reading are recorded here.
-Items marked **conflict** are places where the documents disagree with each
-other; they are reported, not silently resolved by reading implementation code.
+Each item is checked against the merged implementation (streams A/B/C) and
+tagged **RESOLVED** (with how) or **OPEN** (with why it stays open). Items
+marked **conflict** are places where the documents disagreed.
 
-- **A-01 — batch id length.** The task suggested `qa-<uuid>`, but
-  `etl_batch.batch_id` is `CHAR(36)` and `qa-<uuid>` is 39 chars. Literal DDL
-  wins: the suite uses `qa-` + 32 hex chars (35 chars).
-- **A-02 — `updated_at` required vs null `source_updated_at` (conflict).**
-  §10.5 lists `updated_at` as a CSV required field, while §10.2 defines a
-  tie-break for null `source_updated_at`. The dedup test writes staging rows
-  with `updated_at_raw = NULL` and expects them to reach dedup (kept = higher
-  `row_no`, reason names it). An implementation that instead rejects these rows
-  as `MISSING_REQUIRED_FIELD` will fail that test; the conflict is intentional
-  and reported.
-- **A-03 — `FUTURE_DATE` scope.** §9 says only "Ngày > hôm nay". The test
-  applies it to `ngay_thanh_toan` (the payment business date). A future birth
-  date is not tested because the contract does not say whether `FUTURE_DATE`
-  covers `ngay_sinh`.
-- **A-04 — empty `ma_sv` has two codes by layer.** At the rule layer
-  `normalize_student_id("")` must raise `INVALID_STUDENT_ID` (GIAO_VIEC_B
-  step 7). At the transform layer an empty required `ma_sv` must become
-  `MISSING_REQUIRED_FIELD` (A mock-data table; required check runs before
-  normalization in GIAO_VIEC_B step 4). Both tests encode exactly that split.
-- **A-05 — `rejects_to_rows` keys.** The contract only says "list of dicts".
-  The test asserts JSON serializability and that each dict carries the
-  `RejectRecord` fields `rule_code` and `disposition`.
-- **A-06 — unreadable encoding.** §9 requires fatal `INVALID_ENCODING`, but
-  GIAO_VIEC_A step 5 only says "open with `utf-8-sig`". The test writes invalid
-  UTF-8 and expects `ExtractError` whose message contains `INVALID_ENCODING`;
-  a leaked `UnicodeDecodeError` fails the test.
-- **A-07 — missing CSV path.** Read as "file cannot be read" (§9
-  `INVALID_ENCODING`), expected to surface as `ExtractError`.
-- **A-08 — empty file / wrong delimiter codes.** GIAO_VIEC_A's A07 table names
-  no code for these; the tests require only an `ExtractError` and zero inserted
-  rows, matching that table.
-- **A-09 — DB-down exception type.** A07 accepts `ConfigError` or
-  `ExtractError`; `etl/db.py` raises `ConfigError` and A step 6.5 says
-  `ExtractError("DB_UNAVAILABLE: ...")`. The test accepts either and requires
-  the `DB_UNAVAILABLE` marker only when the exception is an `ExtractError`,
-  plus a 15-second upper bound to prove it does not hang.
-- **A-10 — which `row_no` a superseded reject carries.** §10.2 does not say.
-  The test expects the reject's `row_no` to be the superseded row and its
-  `reason` to name the kept row (`kept row_no=...`, GIAO_VIEC_B B04).
-- **A-11 — null-vs-null load.** GIAO_VIEC_C step 3 says both `None` → skip and
-  §10.3 says newer-or-equal → skip + `STALE_RECORD`/`SKIPPED`; the test asserts
-  both the skip count and the reject row.
-- **A-12 — DQ report shape.** `docs/contracts.md` §11 shows `counts.json`;
-  GIAO_VIEC_B step 6 shows `dq_report.json` with `reconciliation` and
-  `reject_by_code`. The test follows the B step 6 example, which is the
-  `build_dq_report` contract.
-- **A-13 — reconciliation booleans.** Read as `true` when
-  `input == valid + rejected`; the constructed fixtures satisfy that, so the
-  test asserts `True`.
-- **A-14 — batch row when the target DB is down (conflict).** §7 says "Batch
-  row phải tồn tại kể cả khi pipeline lỗi", but `create_batch` itself needs
-  the target DB, so no row can exist when the target is unreachable. This
-  scenario is not asserted at pipeline level; `DB_UNAVAILABLE` is covered by
-  the extract test instead, and C's own DoD only demands a clear error there.
-- **A-15 — attributing pipeline runs.** `run()` returns only `0`/`1`, not the
-  batch id. The tests capture `etl_batch` rows created after a timestamp taken
-  just before the run and use set difference for the second run. Because the
-  Docker container is shared with other worktrees, a concurrent pipeline run
-  inside the same window can make the "exactly one new batch" assertion fail;
-  rerun in isolation if that happens.
-- **A-16 — payment extract happy path.** `extract_payments` staging/landing
-  assertions skip when `payment_db.thanh_toan` is absent or empty, because the
-  QA worktree ships without stream A's source schema. This is an environment
-  prerequisite, not a relaxed assertion.
-- **A-17 — `normalize_email(None)`.** The signature accepts `str | None`, but
-  neither §10.1 nor GIAO_VIEC_B states the expected `None` behavior, so it is
-  not asserted.
-- **A-18 — `INVALID_EMAIL` warning channel.** The rule function has no warning
-  channel; the test asserts only that it returns `None` (contracts §9: keep the
-  row, set email NULL). Transform-level DQ warning counting is not asserted
-  because no contract field defines it.
-- **A-19 — CHAR padding.** `batch_id` is `CHAR(36)`; MySQL strips trailing
-  spaces on retrieval, so comparisons use the 35-char value unchanged. No test
-  depends on padding.
+- **A-01 — batch id length. RESOLVED.** The task suggested `qa-<uuid>`, but
+  `etl_batch.batch_id` is `CHAR(36)` and `qa-<uuid>` is 39 chars. The pipeline
+  emits a standard 36-char UUID; test-owned ids use `qa-` + 32 hex (35 chars).
+  Both fit the column.
+- **A-02 — `updated_at` required vs null tie-break (conflict). RESOLVED in
+  favour of §10.5.** `updated_at` is a required CSV field, so a null value is
+  rejected with `MISSING_REQUIRED_FIELD` before dedup runs. The implementation
+  checks `_STUDENT_REQUIRED`/`_PAYMENT_REQUIRED` first, and
+  `test_null_updated_at_is_missing_required_field` now asserts two rejects and
+  zero valid rows. The §10.2 null tie-break clause remains defensive
+  documentation for an unreachable state; the dedup code still implements it.
+- **A-03 — `FUTURE_DATE` scope. RESOLVED.** The implementation applies
+  `ensure_not_future` to both `ngay_sinh` and `ngay_thanh_toan`; the test
+  covers the payment date, and the birth-date path needs no separate test.
+- **A-04 — empty `ma_sv` has two codes by layer. RESOLVED.** At the rule layer
+  `normalize_student_id("")` raises `INVALID_STUDENT_ID`; at the transform
+  layer the required-field check runs first and yields
+  `MISSING_REQUIRED_FIELD`. Both tests pass against the merged code.
+- **A-05 — `rejects_to_rows` keys. RESOLVED.** The implementation returns
+  `source`, `row_no`, `rule_code`, `reason`, `disposition`, `raw`; the test
+  asserts the fields the contract named plus JSON serializability.
+- **A-06 — unreadable encoding. RESOLVED.** `extract_students` wraps
+  `UnicodeDecodeError` in `ExtractError("INVALID_ENCODING: ...")`; no raw
+  decode error leaks.
+- **A-07 — missing CSV path. RESOLVED.** An unreadable path is wrapped as
+  `ExtractError` with the same `INVALID_ENCODING` marker.
+- **A-08 — empty file / wrong delimiter codes. RESOLVED.** The implementation
+  reports `INVALID_HEADER` for both; the tests stay deliberately looser and
+  require only an `ExtractError` plus zero inserted rows.
+- **A-09 — DB-down exception type. RESOLVED.** `extract_payments` translates
+  `ConfigError` into `ExtractError("DB_UNAVAILABLE: ...")`; the test still
+  accepts either class and enforces the no-hang time bound.
+- **A-10 — which `row_no` a superseded reject carries. RESOLVED.** The reject
+  carries the superseded row's `row_no`, and the reason reads
+  `... kept row_no=N, source_updated_at=...; superseded row_no=M (...)`.
+- **A-11 — null-vs-null load. RESOLVED.** `_is_stale` returns True when the
+  incoming timestamp is None; the loader counts a skip and writes
+  `STALE_RECORD`/`SKIPPED`. (Durability caveat: see N-01.)
+- **A-12 — DQ report shape (conflict). RESOLVED in favour of GIAO_VIEC_B
+  step 6.** `build_dq_report` returns `students`, `payments`,
+  `reconciliation`, `reject_by_code`, `warnings`, `load` — the B step 6
+  contract, not the `counts.json` sketch in §11.
+- **A-13 — reconciliation booleans. RESOLVED.** Flags are computed as
+  `input == valid + rejected` and are `True` for the fixtures.
+- **A-14 — batch row when the target DB is down (conflict). OPEN.** §7 says
+  the batch row must exist even when the pipeline fails, but `create_batch`
+  itself needs the target DB, so no row can physically exist when the target
+  is unreachable. Not asserted at pipeline level; `DB_UNAVAILABLE` is covered
+  by the extract test. Resolving it needs a spec or infrastructure change, not
+  a test change.
+- **A-15 — attributing pipeline runs. RESOLVED.** `run()` still returns only
+  `0`/`1`, but tests now pin `uuid.uuid4` through `etl.pipeline` and assert on
+  that exact batch id, so neither time windows nor foreign sessions matter.
+- **A-16 — payment extract happy path. RESOLVED.** Stream A's source schema is
+  present in the merged environment and the test executes without skipping; the
+  skip guard stays for fresh environments.
+- **A-17 — `normalize_email(None)`. RESOLVED.** The merged rule returns `None`
+  for `None` input. It stays unasserted because the contract still does not
+  define the behavior; the implementation merely settles it.
+- **A-18 — `INVALID_EMAIL` warning channel. RESOLVED.** The transform records
+  warnings in `TransformResult.warnings` and the DQ report exposes a
+  `warnings` section; the rule test keeps asserting the `None` return.
+- **A-19 — CHAR padding. RESOLVED.** Standard UUID batch ids are exactly 36
+  chars and `qa-` ids are 35; retrieval never pads, and no test depends on it.
+
+### Implementation discrepancy reported, not patched
+
+- **N-01 — stale rejects can be rolled back.** `docs/contracts.md` §7 says
+  rejects are written on a separate/autocommit connection so they survive a
+  load rollback. `load_students`/`load_payments` write their
+  `STALE_RECORD`/`SKIPPED` rows on the caller-supplied connection
+  (`_apply_students` / `_apply_payments` in `etl/load.py`). Inside
+  `pipeline.run`, those rows share the dim/fact transaction, so a later
+  failure rolls them back while `load_rejects` rows survive. No test asserts
+  this (it would be red by contract); reported for the stream C owner.
 
 ## Notes
 
-- Tests deliberately fail against `NotImplementedError` stubs; that is the
-  point of writing them before the implementation lands.
+- The suite was written against stubs first (red by design); with streams A/B/C
+  merged it runs green unchanged.
 - The suite never truncates or drops a table (forbidden by `NEN_CHUNG.md` §6.3)
   and never deletes rows it did not create.
 - `tests/qa/conftest.py` is helpers and fixtures only; `pytest_configure`

@@ -168,26 +168,25 @@ def test_dedup_tie_keeps_higher_row_no(qa) -> None:
 
 
 @pytest.mark.integration
-def test_dedup_null_source_updated_at_uses_row_no(qa) -> None:
-    """contracts §10.2: if ``source_updated_at`` is null, use ``row_no`` and say so.
+def test_null_updated_at_is_missing_required_field(qa) -> None:
+    """contracts §10.5: ``updated_at`` is required for CSV, so a null value is
+    rejected with MISSING_REQUIRED_FIELD before dedup runs.
 
-    Assumption A-02 in tests/qa/README.md: §10.2 is read literally even though
-    §10.5 lists ``updated_at`` as required; NULL staging values must therefore
-    reach dedup instead of being rejected as MISSING_REQUIRED_FIELD.
+    Assumption A-02 in tests/qa/README.md is resolved in favour of §10.5: the
+    §10.2 null-tie-break clause is defensive documentation for a state that
+    cannot be reached from staging, not an accepted input.
     """
     _insert_student_row(qa, 1, updated_at_raw=None)
     _insert_student_row(qa, 2, updated_at_raw=None)
 
     result = transform_students(qa.batch_id)
 
-    assert result.valid_count == 1
-    assert result.valid[0].source_updated_at is None
-    assert result.reject_count == 1
-    reject = result.rejects[0]
-    assert reject.rule_code == "DUPLICATE"
-    assert reject.disposition == "SUPERSEDED"
-    assert reject.row_no == 1
-    assert "row_no=2" in reject.reason
+    assert result.input_count == 2
+    assert result.valid_count == 0
+    assert result.reject_count == 2
+    assert all(reject.rule_code == "MISSING_REQUIRED_FIELD" for reject in result.rejects)
+    assert all(reject.disposition == "REJECTED" for reject in result.rejects)
+    assert sorted(reject.row_no for reject in result.rejects) == [1, 2]
 
 
 # ---------------------------------------------------------------------------

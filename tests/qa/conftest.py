@@ -137,21 +137,18 @@ def source_table_exists() -> bool:
         connection.close()
 
 
-def table_count(connection: Any, table: str) -> int:
-    """COUNT(*) for a warehouse table; table names are test constants only."""
-    with connection.cursor() as cursor:
-        cursor.execute(f"SELECT COUNT(*) AS n FROM {table}")
-        return int(cursor.fetchone()["n"])
+def batch_row_count(connection: Any, table: str, batch_id: str) -> int:
+    """COUNT(*) of rows a specific batch wrote; immune to other sessions.
 
-
-def batch_ids_started_since(connection: Any, since: datetime) -> set[str]:
-    """Batch ids created at/after ``since``; used to attribute pipeline runs."""
+    Table names come from test constants only. ``etl_batch_id`` exists on
+    ``dim_sinh_vien``/``fact_thanh_toan`` per ``sql/warehouse/01_schema.sql``.
+    """
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT batch_id FROM etl_batch WHERE started_at >= %s",
-            (since,),
+            f"SELECT COUNT(*) AS n FROM {table} WHERE etl_batch_id = %s",
+            (batch_id,),
         )
-        return {row["batch_id"] for row in cursor.fetchall()}
+        return int(cursor.fetchone()["n"])
 
 
 # ---------------------------------------------------------------------------
@@ -423,6 +420,64 @@ def cleanup_batch(
         cursor.execute("DELETE FROM etl_batch WHERE batch_id = %s", (batch_id,))
 
 
+def snapshot_business_keys(
+    connection: Any,
+) -> tuple[set[str], set[str]]:
+    """Business keys already present before a pipeline run (cleanup boundary)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT ma_sv FROM dim_sinh_vien")
+        students = {row["ma_sv"] for row in cursor.fetchall()}
+        cursor.execute("SELECT ma_giao_dich FROM fact_thanh_toan")
+        payments = {row["ma_giao_dich"] for row in cursor.fetchall()}
+    return students, payments
+
+
+def cleanup_pipeline_batches(
+    connection: Any,
+    batch_ids: Iterable[str],
+    preexisting_students: set[str],
+    preexisting_payments: set[str],
+) -> None:
+    """Remove pipeline rows by exact batch id, sparing pre-existing demo rows.
+
+    Only business keys that did not exist before the test are deleted from
+    dim/fact, so shared seed data updated by an idempotent run is left intact.
+    Staging, reject and batch rows belong to the test's batch and always go.
+    """
+    batch_ids = list(batch_ids)
+    if not batch_ids:
+        return
+    placeholders = ", ".join(["%s"] * len(batch_ids))
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT ma_giao_dich FROM fact_thanh_toan WHERE etl_batch_id IN ({placeholders})",
+            batch_ids,
+        )
+        fact_keys = [
+            row["ma_giao_dich"]
+            for row in cursor.fetchall()
+            if row["ma_giao_dich"] not in preexisting_payments
+        ]
+        _delete_in(cursor, "fact_thanh_toan", "ma_giao_dich", fact_keys)
+
+        cursor.execute(
+            f"SELECT ma_sv FROM dim_sinh_vien WHERE etl_batch_id IN ({placeholders})",
+            batch_ids,
+        )
+        dim_keys = [
+            row["ma_sv"]
+            for row in cursor.fetchall()
+            if row["ma_sv"] not in preexisting_students
+        ]
+        _delete_in(cursor, "dim_sinh_vien", "ma_sv", dim_keys)
+
+        for table in ("stg_sinh_vien", "stg_thanh_toan", "etl_reject", "etl_batch"):
+            cursor.execute(
+                f"DELETE FROM {table} WHERE batch_id IN ({placeholders})",
+                batch_ids,
+            )
+
+
 def remove_run_artifacts(artifacts_dir: Path, batch_ids: Iterable[str]) -> None:
     """Remove artifacts/run_<batch_id> directories created by this test."""
     root = Path(artifacts_dir)
@@ -484,6 +539,31 @@ def make_payment(
 # ---------------------------------------------------------------------------
 
 
+def patch_pipeline_batch_ids(
+    monkeypatch: pytest.MonkeyPatch,
+    count: int = 1,
+) -> list[str]:
+    """Pin the batch ids ``pipeline.run`` will generate, in call order.
+
+    ``etl/pipeline.py`` does ``str(uuid.uuid4())``; patching ``uuid.uuid4``
+    through the pipeline module lets each test know its exact batch id instead
+    of guessing from a time window that foreign sessions can pollute.
+    """
+    batch_ids = [str(uuid.uuid4()) for _ in range(count)]
+    pending = iter(batch_ids)
+
+    def fake_uuid4() -> str:
+        try:
+            return next(pending)
+        except StopIteration:
+            raise AssertionError(
+                f"pipeline.run called uuid4 more than the {count} time(s) pinned by the test"
+            ) from None
+
+    monkeypatch.setattr("etl.pipeline.uuid.uuid4", fake_uuid4)
+    return batch_ids
+
+
 def patch_pipeline_dependency(
     monkeypatch: pytest.MonkeyPatch,
     name: str,
@@ -492,10 +572,10 @@ def patch_pipeline_dependency(
 ) -> None:
     """Patch a dependency wherever ``etl.pipeline`` may resolve it.
 
-    ``etl/pipeline.py`` is a stub in the QA worktree; the import style
-    (``from .load import load_payments`` vs ``from . import load``) is not part
-    of the contract. Patching both the pipeline module attribute and the
-    defining module covers either style, including imports done inside ``run``.
+    The contract does not fix the import style (``from .load import
+    load_payments`` vs ``from . import load``). Patching both the pipeline
+    module attribute and the defining module covers either style, including
+    imports done inside ``run``.
     """
     import etl.pipeline as pipeline_module
 

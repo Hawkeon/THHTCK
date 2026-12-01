@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from .config import PROJECT_ROOT
+from .config import Settings, get_settings
 from .models import LoadStats, RejectRecord, TransformResult
 
 _STUDENT_NULL_FIELDS = ("email", "lop", "khoa")
@@ -32,34 +29,19 @@ _DIMENSION_NAMES = (
 _EMPTY_DIMENSION = "—"
 
 
-def _config_path() -> Path:
-    return Path(os.getenv("ETL_CONFIG", str(PROJECT_ROOT / "config" / "etl.yaml")))
+def _dq_thresholds(settings: Settings | None) -> dict[str, float | None]:
+    """Return ``dq.warn_below`` / ``dq.fail_below`` from the given Settings.
 
-
-def _as_float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _dq_thresholds() -> dict[str, float | None]:
-    """Read ``dq.warn_below`` / ``dq.fail_below`` from the yaml config.
-
-    Missing section or unreadable file yields ``None`` thresholds, which means
-    every dimension is unflagged.
+    The Settings object is the only source of truth: there is no path/env
+    re-read here, so alternate configs are honoured. No Settings passed means
+    the process default (``get_settings()``), which keeps 3-argument
+    ``build_dq_report`` calls working. Missing thresholds leave every
+    dimension unflagged.
     """
-    section: Mapping[str, Any] = {}
-    try:
-        raw = yaml.safe_load(_config_path().read_text(encoding="utf-8")) or {}
-        candidate = raw.get("dq") if isinstance(raw, Mapping) else None
-        if isinstance(candidate, Mapping):
-            section = candidate
-    except (OSError, yaml.YAMLError):
-        section = {}
+    resolved = settings or get_settings()
     return {
-        "warn_below": _as_float(section.get("warn_below")),
-        "fail_below": _as_float(section.get("fail_below")),
+        "warn_below": resolved.dq_warn_below,
+        "fail_below": resolved.dq_fail_below,
     }
 
 
@@ -85,8 +67,6 @@ def _dimension_details(
     duplicate_rejects = sum(1 for r in combined_rejects if r.rule_code == "DUPLICATE")
     orphan_rejects = sum(1 for r in combined_rejects if r.rule_code == "ORPHAN_STUDENT")
     future_rejects = sum(1 for r in combined_rejects if r.rule_code == "FUTURE_DATE")
-    load_section = _load_section(load_stats)
-    skipped_total = sum(load_section[target]["skipped"] for target in _LOAD_KEYS)
 
     return {
         "completeness": {
@@ -102,7 +82,9 @@ def _dimension_details(
             "denominator": total_input,
         },
         "consistency": {
-            "numerator": orphan_rejects + skipped_total,
+            # Only orphan payments are inconsistent. Load skips (idempotent
+            # rerun / STALE_RECORD policy) are correct behaviour, not DQ errors.
+            "numerator": orphan_rejects,
             "denominator": total_input,
         },
         "timeliness": {
@@ -230,6 +212,9 @@ def build_dq_report(
     students: TransformResult,
     payments: TransformResult,
     load_stats: dict,
+    settings: Settings | None = None,
+    *,
+    extra_rejects: Sequence[RejectRecord] = (),
 ) -> dict:
     """Return a JSON-serializable DQ report.
 
@@ -243,24 +228,30 @@ def build_dq_report(
     - five scorecard dimensions plus their numerator/denominator details
     - configured warning thresholds and per-dimension flags
 
+    ``settings`` supplies the DQ thresholds; omitting it keeps the 3-argument
+    contract working by using the process default Settings. ``extra_rejects``
+    are load-time rejects known only after the load (STALE_RECORD): they join
+    ``reject_by_code`` so the artifact matches ``etl_reject``, but they never
+    affect the scorecard (an idempotent skip is not a DQ failure).
+
     Scorecard formulas (spec 5.2):
     - completeness = 1 - null optional cells / (3 x valid students); the
       optional cells are ``email``, ``lop``, ``khoa``. No valid students ->
       ``None``.
     - validity = (valid students + valid payments) / total input.
     - uniqueness = 1 - DUPLICATE rejects / total input.
-    - consistency = 1 - (ORPHAN_STUDENT rejects + load skipped) / total input.
+    - consistency = 1 - ORPHAN_STUDENT rejects / total input. Load skips and
+      STALE_RECORD rejects are correct idempotency, not inconsistency.
     - timeliness = 1 - FUTURE_DATE rejects / total input.
 
-    Assumption: the "stale vs configured age threshold" half of timeliness is
-    already represented by load ``skipped`` inside consistency, so no extra
-    age-threshold config is invented here. Any zero denominator yields
-    ``None``. Flags are informational only and never block the load.
+    Any zero denominator yields ``None``. Flags are informational only and
+    never block the load.
     """
     combined_rejects = list(students.rejects) + list(payments.rejects)
-    thresholds = _dq_thresholds()
+    thresholds = _dq_thresholds(settings)
     details = _dimension_details(students, payments, load_stats)
     dimensions = _dimensions(details)
+    reject_by_code = _count_by_code([*combined_rejects, *extra_rejects])
 
     return {
         "students": _source_section(students, _STUDENT_NULL_FIELDS),
@@ -271,7 +262,7 @@ def build_dq_report(
             "payments_ok": payments.input_count
             == payments.valid_count + payments.reject_count,
         },
-        "reject_by_code": _count_by_code(combined_rejects),
+        "reject_by_code": reject_by_code,
         "warnings": _warning_counts(students, payments),
         "load": _load_section(load_stats),
         "dimensions": dimensions,

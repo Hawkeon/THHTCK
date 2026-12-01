@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from datetime import datetime
 
+from etl.config import load_settings
 from etl.dq import build_dq_report, render_dq_trend
 from etl.models import (
     LoadStats,
@@ -80,11 +82,15 @@ def test_dimensions_present_and_formulas():
     assert dims["validity"] == 0.5
     # uniqueness: 1 duplicate of 4 input
     assert dims["uniqueness"] == 0.75
-    # consistency: (1 orphan + 3 skipped) / 4
-    assert dims["consistency"] == 0.0
+    # consistency: only 1 orphan of 4 input; load skips are not inconsistency
+    assert dims["consistency"] == 0.75
     # timeliness: no FUTURE_DATE of 4 input
     assert dims["timeliness"] == 1.0
     assert report["dimension_details"]["uniqueness"] == {"numerator": 1, "denominator": 4}
+    assert report["dimension_details"]["consistency"] == {
+        "numerator": 1,
+        "denominator": 4,
+    }
     json.dumps(report)  # JSON-serializable
 
 
@@ -130,6 +136,77 @@ def test_flags_warn_between_thresholds():
     report = build_dq_report(students, _result([], [], input_count=0), {})
     assert report["dimensions"]["validity"] == 0.8
     assert report["flags"]["validity"] == "warn"
+
+
+def test_consistency_ignores_load_skips_and_stale_on_replay():
+    # 120 input, 2 orphans, 98 loaded-and-skipped rows: an idempotent replay.
+    students = _result([_student(f"SV{i:03d}") for i in range(1, 61)])
+    payments = _result(
+        [_payment(f"GD{i:06d}") for i in range(1, 59)],
+        [_reject("ORPHAN_STUDENT") for _ in range(2)],
+        input_count=60,
+    )
+    report = build_dq_report(
+        students,
+        payments,
+        {
+            "students": LoadStats(skipped=40),
+            "payments": LoadStats(skipped=58),
+        },
+        extra_rejects=[_reject("STALE_RECORD", "SKIPPED") for _ in range(98)],
+    )
+
+    assert report["dimensions"]["consistency"] == 0.9833
+    assert report["dimension_details"]["consistency"] == {
+        "numerator": 2,
+        "denominator": 120,
+    }
+    assert report["flags"]["consistency"] is None
+    assert report["flags"]["consistency"] != "fail"
+
+
+def test_consistency_is_unchanged_when_no_orphans():
+    students = _result([_student()])
+    report = build_dq_report(
+        students,
+        _result([], [], input_count=0),
+        {"students": LoadStats(skipped=98)},
+    )
+
+    assert report["dimensions"]["consistency"] == 1.0
+    assert report["flags"]["consistency"] is None
+
+
+def test_thresholds_come_from_given_settings():
+    students = _result([_student("SV001")], [_reject("DUPLICATE", "SUPERSEDED")])
+    payments = _result([], [], input_count=0)
+    base = load_settings()
+    assert base.dq_warn_below is not None
+    assert base.dq_fail_below is not None
+
+    strict = replace(base, dq_warn_below=0.99, dq_fail_below=0.98)
+    strict_report = build_dq_report(students, payments, {}, strict)
+    assert strict_report["thresholds"] == {"warn_below": 0.99, "fail_below": 0.98}
+    assert strict_report["flags"]["uniqueness"] == "fail"
+
+    # uniqueness is 0.5: above the default fail threshold, below only strict.
+    loose = replace(base, dq_warn_below=0.1, dq_fail_below=0.05)
+    loose_report = build_dq_report(students, payments, {}, loose)
+    assert loose_report["thresholds"] == {"warn_below": 0.1, "fail_below": 0.05}
+    assert loose_report["flags"]["uniqueness"] is None
+
+
+def test_extra_rejects_join_reject_by_code_but_not_dimensions():
+    students = _result([_student()], [])
+    payments = _result([], [], input_count=0)
+    stale = [_reject("STALE_RECORD", "SKIPPED") for _ in range(3)]
+
+    plain = build_dq_report(students, payments, {})
+    with_stale = build_dq_report(students, payments, {}, extra_rejects=stale)
+
+    assert with_stale["reject_by_code"]["STALE_RECORD"] == 3
+    assert with_stale["students"]["rejected"] == 0
+    assert with_stale["dimensions"] == plain["dimensions"]
 
 
 def test_existing_keys_unchanged():

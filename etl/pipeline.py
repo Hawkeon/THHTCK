@@ -6,11 +6,12 @@ import csv
 import hashlib
 import json
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from .batch import create_batch, finish_batch, update_batch_counts
-from .config import Settings, get_settings
+from .config import PROJECT_ROOT, Settings, get_settings
 from .db import target_connection, transaction
 from .dq import build_dq_report, rejects_to_rows
 from .errors import ETLError, LoadError
@@ -27,6 +28,13 @@ from .transform import transform_payments, transform_students
 
 # Default column order for rejects.csv; extra keys returned by B are appended.
 _REJECT_CSV_FIELDS = ("source", "row_no", "rule_code", "reason", "disposition", "raw")
+
+# Spec 5.3. Only reached when --chaos is passed; the normal path never checks
+# these names beyond the initial ``if chaos`` guards.
+CHAOS_MODES = ("target_down", "source_down", "bad_header", "mid_load")
+
+_CHAOS_SOURCE_DB = "payment_db_chaos_missing"
+_BAD_HEADER_CSV = PROJECT_ROOT / "data" / "chaos" / "bad_header.csv"
 
 
 def _source_file_hash(settings: Settings) -> str | None:
@@ -125,7 +133,11 @@ def _payments_of(result: TransformResult) -> list[PaymentCanonical]:
     return records
 
 
-def run(settings: Settings | None = None, dry_run: bool = False) -> int:
+def run(
+    settings: Settings | None = None,
+    dry_run: bool = False,
+    chaos: str | None = None,
+) -> int:
     """Run the full ETL pipeline.
 
     Steps:
@@ -138,9 +150,18 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
       7. build DQ report and artifacts
       8. finish batch (SUCCESS/FAILED)
 
+    ``chaos`` reuses the same steps and injects one deterministic failure per
+    spec 5.3. Every chaos branch is guarded by ``if chaos`` so a normal run
+    behaves exactly as before.
+
     Returns 0 on success, 1 on failure. Every failure is logged; expected ETL
     errors are logged without a stacktrace, unexpected ones with one.
     """
+    if chaos is not None and chaos not in CHAOS_MODES:
+        raise ValueError(
+            f"Unknown chaos mode {chaos!r}; expected one of {CHAOS_MODES}"
+        )
+
     resolved = settings or get_settings()
     batch_id = str(uuid.uuid4())
     set_batch_id(batch_id)
@@ -150,6 +171,8 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
     logger = configure_logging(log_file=artifacts_dir / "etl.log")
     run_mode = "DRY_RUN" if dry_run else "FULL"
     logger.info("Pipeline start: batch=%s mode=%s", batch_id, run_mode)
+    if chaos:
+        logger.info("Chaos scenario: %s", chaos)
 
     try:
         create_batch(
@@ -159,8 +182,28 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
             settings=resolved,
         )
 
-        extracted_students = extract_students(batch_id, resolved)
-        extracted_payments = extract_payments(batch_id, resolved)
+        student_settings = resolved
+        if chaos == "bad_header":
+            # Fixture CSV with a wrong header; INVALID_HEADER aborts extraction
+            # before anything reaches staging.
+            student_settings = replace(
+                resolved,
+                paths=replace(resolved.paths, student_csv=_BAD_HEADER_CSV),
+            )
+        extracted_students = extract_students(batch_id, student_settings)
+
+        if chaos == "source_down":
+            # Assumption: the spec says "wrong port", but DbSettings shares one
+            # host/port for source and target, so a bad port would also kill the
+            # batch row write. An unknown source schema is the faithful
+            # equivalent: extract fails, the target stays reachable.
+            chaos_settings = replace(
+                resolved,
+                db=replace(resolved.db, source_db=_CHAOS_SOURCE_DB),
+            )
+            extracted_payments = extract_payments(batch_id, chaos_settings)
+        else:
+            extracted_payments = extract_payments(batch_id, resolved)
 
         student_result = transform_students(batch_id, resolved)
         valid_students = _students_of(student_result)
@@ -172,6 +215,15 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
 
         all_rejects = [*student_result.rejects, *payment_result.rejects]
         written_rejects = load_rejects(all_rejects, batch_id, resolved)
+
+        if chaos == "target_down":
+            # Assumption: simulated at the load boundary (shared host/port, see
+            # source_down). Transform rejects are already durable; dim/fact are
+            # untouched.
+            raise LoadError(
+                "DB_UNAVAILABLE: chaos target_down "
+                "(simulated outage at load boundary)"
+            )
 
         if dry_run:
             student_stats = LoadStats()
@@ -187,6 +239,11 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
                         resolved,
                         connection=connection,
                     )
+                    if chaos == "mid_load":
+                        raise LoadError(
+                            "chaos mid_load: injected failure after students, "
+                            "before payments"
+                        )
                     payment_stats = load_payments(
                         valid_payments,
                         batch_id,
@@ -201,6 +258,8 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
         counts = _counts_payload(
             student_result, payment_result, student_stats, payment_stats
         )
+        if chaos:
+            counts["chaos"] = chaos
         dq_report = build_dq_report(student_result, payment_result, load_stats)
         reject_rows = rejects_to_rows(all_rejects)
 
@@ -239,5 +298,18 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int:
             finish_batch(batch_id, "FAILED", error_message=str(exc), settings=resolved)
         except Exception:  # noqa: BLE001 - never hide the original failure
             logger.exception("Could not mark batch %s as FAILED", batch_id)
+
+        if chaos:
+            # Minimal artifact so the acceptance harness can attribute the
+            # failure to the chaos scenario without parsing logs.
+            try:
+                _write_json(
+                    artifacts_dir / "counts.json",
+                    {"chaos": chaos, "status": "FAILED"},
+                )
+            except Exception:  # noqa: BLE001 - never hide the original failure
+                logger.exception(
+                    "Could not write chaos counts.json for batch %s", batch_id
+                )
 
         return 1

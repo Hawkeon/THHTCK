@@ -1,6 +1,6 @@
 # Report tables — Auditable ETL (phase 2 C)
 
-Generated 2026-12-01 16:02:16. Every number below comes from the recorded run.
+Generated 2026-12-01 16:06:04. Every number below comes from the recorded run.
 
 ## Test matrix (T01-T12)
 
@@ -23,8 +23,8 @@ Generated 2026-12-01 16:02:16. Every number below comes from the recorded run.
 
 | Run | batch_id | status | inserted | updated | skipped |
 |---|---|---|---|---|---|
-| run 1 | 9b3bd50b-ef51-48e5-93f0-b094bd9b5575 | SUCCESS | 0 | 0 | 98 |
-| run 2 | ef64db98-3517-4bf4-9270-8401d6278a8a | SUCCESS | 0 | 0 | 98 |
+| run 1 | 0b8e8881-8323-48d2-bbf0-55ad577b5506 | SUCCESS | 0 | 0 | 98 |
+| run 2 | bb36a7d3-8250-41ee-bffe-37ad8924a060 | SUCCESS | 0 | 0 | 98 |
 
 ## DQ scorecard (run 1)
 
@@ -38,7 +38,7 @@ Generated 2026-12-01 16:02:16. Every number below comes from the recorded run.
 
 ## Replay artifact reconciliation
 
-Run 2 (replay) batch `ef64db98-3517-4bf4-9270-8401d6278a8a`:
+Run 2 (replay) batch `bb36a7d3-8250-41ee-bffe-37ad8924a060`:
 
 | Check | Value |
 |---|---|

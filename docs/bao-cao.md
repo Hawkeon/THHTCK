@@ -619,8 +619,8 @@ Toàn bộ số liệu trong mục này lấy từ lần chạy nghiệm thu ng�
 
 | Hạng mục | Kết quả | Nguồn |
 |---|---|---|
-| Toàn bộ pytest | **296 passed** trong 30,69 giây | Acceptance T01 |
-| Test schema drift | **7 passed** trong 0,19 giây | Acceptance T12 |
+| Toàn bộ pytest | **313 passed** trong 33,76 giây | Acceptance T01 |
+| Test schema drift | **7 passed** trong 0,16 giây | Acceptance T12 |
 | Acceptance harness | **12 PASS, 0 FAIL, 0 SKIP**, exit code 0 | Acceptance report |
 
 Lệnh:
@@ -635,18 +635,18 @@ python scripts/acceptance.py
 
 | Mã | Kịch bản | Kết quả | Bằng chứng thật |
 |---|---|---|---|
-| T01 | Toàn bộ pytest xanh | PASS | 296 passed in 30.69s |
-| T02 | Ghi nhận trạng thái DB trước chạy | PASS | dim=51, fact=47, stg_sv=9300, stg_tt=9300, rejects=14554 |
-| T03 | Lần chạy sạch 1 nạp dữ liệu | PASS | exit=0, batch `0b8e8881-8323-48d2-bbf0-55ad577b5506`, SUCCESS, inserted=0, updated=0, skipped=98 |
-| T04 | Lần chạy 2 idempotent | PASS | exit=0, batch `bb36a7d3-8250-41ee-bffe-37ad8924a060`, SUCCESS, inserted=0, updated=0, skipped=98; dim 51→51, fact 47→47 |
-| T05 | Chaos `target_down` | PASS | exit=1, batch `7898aae2-dea8-4a9b-ae16-5e543ad4f404`, FAILED; dim 51→51, fact 47→47 |
-| T06 | Chaos `bad_header` | PASS | exit=1, batch `164bee38-aead-4181-b0df-66f99efa9457`, FAILED; lỗi `INVALID_HEADER`; stg_sinh_vien 9480→9480 |
-| T07 | Chaos `mid_load` | PASS | exit=1, batch `9292257b-c266-4f42-a40f-0939655b873b`, FAILED; dim 51→51, fact 47→47 |
-| T08 | Trace `--ma-sv SV005` | PASS | exit=0, 552 dòng, bắt đầu bằng `Trace student SV005` |
-| T09 | Trace `--ma-giao-dich GD000005` | PASS | exit=0, 271 dòng, bắt đầu bằng `Trace payment GD000005` |
+| T01 | Toàn bộ pytest xanh | PASS | 313 passed in 33.76s |
+| T02 | Ghi nhận trạng thái DB trước chạy | PASS | dim=51, fact=47, stg_sv=10260, stg_tt=10260, rejects=16185 |
+| T03 | Lần chạy sạch 1 nạp dữ liệu | PASS | exit=0, batch `382f6612-b6a9-422e-8a33-fd529896c920`, SUCCESS, inserted=0, updated=0, skipped=98; kho đã có dữ liệu, inserted=0 đúng kỳ vọng |
+| T04 | Lần chạy 2 idempotent | PASS | exit=0, batch `7967d70d-154b-4b8f-a68e-48f4b48768fb`, SUCCESS, inserted=0, updated=0, skipped=98; dim 51→51, fact 47→47 |
+| T05 | Chaos `target_down` | PASS | exit=1, batch `751e8658-7af4-4c30-8256-9c057009f942`, FAILED; dim 51→51, fact 47→47; counts.json chaos=target_down |
+| T06 | Chaos `bad_header` | PASS | exit=1, batch `12aa17a9-d320-4ab8-9a35-3d450c54e94a`, FAILED; lỗi `INVALID_HEADER`; stg_sinh_vien 10440→10440 |
+| T07 | Chaos `mid_load` | PASS | exit=1, batch `35a1683b-4aaa-461a-9d49-d7c5a5f191d9`, FAILED; dim 51→51, fact 47→47; counts.json chaos=mid_load |
+| T08 | Trace `--ma-sv SV005` | PASS | exit=0, 11 dòng, bắt đầu bằng `Trace student SV005` |
+| T09 | Trace `--ma-giao-dich GD000005` | PASS | exit=0, 6 dòng, bắt đầu bằng `Trace payment GD000005` |
 | T10 | `dq_report` có 5 chiều | PASS | đủ completeness, consistency, timeliness, uniqueness, validity |
-| T11 | `dq-trend --last 5` | PASS | exit=0, bảng 2 dòng |
-| T12 | Test schema drift | PASS | 7 passed in 0.19s |
+| T11 | `dq-trend --last 5` liệt kê batch id run 1 + run 2 hiện tại | PASS | exit=0, bảng 2 dòng; run 1 `382f6612-b6a9-422e-8a33-fd529896c920` và run 2 `7967d70d-154b-4b8f-a68e-48f4b48768fb` đều có mặt |
+| T12 | Test schema drift | PASS | 7 passed in 0.16s |
 
 Ghi chú T03: kho đích đã có 51 sinh viên và 47 giao dịch từ lần tích hợp trước,
 nên `inserted=0` là kết quả idempotent đúng, không phải lỗi. Việc nạp lần đầu
@@ -656,8 +656,8 @@ trên kho sạch được tái lập bằng `scripts/reset_demo.ps1 -Force` khi 
 
 | Lần chạy | `batch_id` | Trạng thái | inserted | updated | skipped |
 |---|---|---|---:|---:|---:|
-| Run 1 | `0b8e8881-8323-48d2-bbf0-55ad577b5506` | SUCCESS | 0 | 0 | 98 |
-| Run 2 (replay) | `bb36a7d3-8250-41ee-bffe-37ad8924a060` | SUCCESS | 0 | 0 | 98 |
+| Run 1 | `382f6612-b6a9-422e-8a33-fd529896c920` | SUCCESS | 0 | 0 | 98 |
+| Run 2 (replay) | `7967d70d-154b-4b8f-a68e-48f4b48768fb` | SUCCESS | 0 | 0 | 98 |
 
 Sau hai lần chạy:
 
@@ -686,7 +686,7 @@ Không có cờ `fail` nào được bật trên lần chạy replay.
 
 ### 5.5. Đối soát artifact
 
-Với batch replay `bb36a7d3-8250-41ee-bffe-37ad8924a060`:
+Với batch replay `7967d70d-154b-4b8f-a68e-48f4b48768fb`:
 
 | Kiểm tra | Giá trị |
 |---|---|
@@ -704,8 +704,8 @@ Với batch replay `bb36a7d3-8250-41ee-bffe-37ad8924a060`:
 
 ### 5.6. Truy vết và schema drift
 
-- **T08:** `python -m etl trace --ma-sv SV005` in 552 dòng, exit 0.
-- **T09:** `python -m etl trace --ma-giao-dich GD000005` in 271 dòng, exit 0.
+- **T08:** `python -m etl trace --ma-sv SV005` in 11 dòng, exit 0.
+- **T09:** `python -m etl trace --ma-giao-dich GD000005` in 6 dòng, exit 0.
 - **T12:** 7 test schema drift pass; khi cột nguồn lệch kỳ vọng, extract raise
   `INVALID_SCHEMA` trước khi ghi landing/staging.
 
@@ -716,9 +716,9 @@ sau để chứng minh không làm thay đổi bằng chứng.
 
 | Kịch bản | Cơ chế | Kết quả thật |
 |---|---|---|
-| `target_down` | Raise `LoadError DB_UNAVAILABLE` tại ranh giới load, sau khi reject transform đã bền vững | Batch `7898aae2…` FAILED, dim/fact không đổi |
-| `bad_header` | Dùng fixture CSV sai header; extract dừng trước staging | Batch `164bee38…` FAILED, lỗi `INVALID_HEADER`, staging không thêm dòng |
-| `mid_load` | Raise lỗi trong transaction sau `load_students`, trước `load_payments` | Batch `9292257b…` FAILED, cả dim và fact rollback |
+| `target_down` | Raise `LoadError DB_UNAVAILABLE` tại ranh giới load, sau khi reject transform đã bền vững | Batch `751e8658…` FAILED, dim/fact không đổi |
+| `bad_header` | Dùng fixture CSV sai header; extract dừng trước staging | Batch `12aa17a9…` FAILED, lỗi `INVALID_HEADER`, staging không thêm dòng |
+| `mid_load` | Raise lỗi trong transaction sau `load_students`, trước `load_payments` | Batch `35a1683b…` FAILED, cả dim và fact rollback |
 | `source_down` | Trỏ extract sang schema nguồn không tồn tại | `ExtractError DB_UNAVAILABLE`, batch FAILED (D19) |
 
 Ba kịch bản đầu nằm trong bộ nghiệm thu T05–T07 và đều PASS. `source_down` được
@@ -779,7 +779,7 @@ Chi tiết và nguồn được trình bày trong `docs/so-sanh-cong-cu-etl.md`.
 | `etl_batch` có ít nhất 2 lần chạy thành công | Run 1 và run 2 đều SUCCESS |
 | Lần 2 `inserted = 0`, tổng dòng không đổi | inserted=0, dim 51→51, fact 47→47 |
 | Có ít nhất 1 lần chạy thất bại, không dữ liệu dở dang | 3 batch FAILED trong nghiệm thu |
-| `pytest` pass | 296 passed |
+| `pytest` pass | 313 passed |
 | Báo cáo có bảng so sánh script/on-prem/cloud | Mục 6 và tài liệu riêng |
 | Báo cáo có bảng kết quả kiểm thử thật | Mục 5.2 |
 

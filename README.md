@@ -6,20 +6,20 @@ Dự án nhỏ minh họa quy trình **ETL** từ hai nguồn độc lập:
 - **Finance:** MySQL `payment_db.thanh_toan`.
 - **Đích:** MySQL `edu_dw` với `dim_sinh_vien`, `fact_thanh_toan` và các bảng audit.
 
-> **Trạng thái hiện tại (nhánh `feat/C-load`):** tầng load, batch audit, pipeline và CLI đã triển khai (C02–C05) cùng test tầng load (C06). `extract` (A) và `transform`/`dq` (B) vẫn là stub trên nhánh này, nên `python -m etl run` chỉ chạy end-to-end sau khi merge A + B vào `dev`. Xem bảng trạng thái module bên dưới.
+> **Trạng thái hiện tại (nhánh `feat/C-e2e`, sau khi merge A + B vào `dev`):** toàn bộ pipeline chạy end-to-end thật trên MySQL — extract (A), transform/DQ (B), load/batch/pipeline/CLI (C). Bằng chứng chạy thật: [`docs/test-evidence.md`](docs/test-evidence.md).
 
 ### Trạng thái module
 
-| Module | Chủ sở hữu | Trạng thái trên `feat/C-load` |
+| Module | Chủ sở hữu | Trạng thái |
 |---|---|---|
-| `etl/extract.py` | A | Stub — chờ merge `feat/A-extract` |
-| `etl/rules.py`, `etl/transform.py`, `etl/dq.py` | B | Stub — chờ merge `feat/B-transform` |
+| `etl/extract.py` | A | Xong — CSV + MySQL → landing + staging |
+| `etl/rules.py`, `etl/transform.py`, `etl/dq.py` | B | Xong — normalize, validate, dedup, DQ report |
 | `etl/load.py` | C | Xong (C02) — insert/skip/update SCD1, reject, orphan |
 | `etl/batch.py` | C | Xong (C03) — vòng đời `RUNNING → SUCCESS/FAILED` |
 | `etl/pipeline.py` | C | Xong (C04) — 10 bước, transaction/rollback, artifacts |
 | `etl/__main__.py` | C | Xong (C05) — `run`, `--dry-run`, `--config`, exit 0/1 |
-| `tests/test_load.py`, `tests/test_batch.py` | C | Xong (C06) — chạy được ngay, cần MySQL |
-| `tests/test_idempotency.py`, `tests/test_failure.py` | C | Đã viết, đánh dấu `-m integration`; **đỏ** cho tới khi A + B merge |
+| `tests/test_load.py`, `tests/test_batch.py` | C | Xong (C06) — cần MySQL |
+| `tests/test_idempotency.py`, `tests/test_failure.py` | C | Xong (C07/C08) — chạy thật, đánh dấu `-m integration` |
 
 ---
 
@@ -124,15 +124,11 @@ python -m etl --help
 python -m etl run --dry-run
 ```
 
-Trên nhánh `feat/C-load` (chưa merge A/B), `run` và `run --dry-run` dừng ở
-`extract_students` với `NotImplementedError: A05: implement CSV extractor`:
-
-- pipeline vẫn tạo batch `DRY_RUN`/`FULL`, ghi `artifacts/run_<batch_id>/etl.log`,
-- đánh dấu batch `FAILED` kèm `error_message`,
-- CLI trả exit code `1` (không dump traceback ra ngoài).
-
-Sau khi merge `feat/A-extract` + `feat/B-transform`, chạy lại hai lệnh trên để
-kiểm tra end-to-end.
+`run --dry-run` extract + transform + ghi reject nhưng không load dim/fact;
+`run` chạy đầy đủ và trả exit code `0`. Với bộ seed hiện tại (60 SV + 60 GD,
+trong đó có dòng bẩn cố ý), kết quả thật là 51 SV + 47 GD hợp lệ, 22 reject;
+lần chạy đầu nạp 98 dòng, lần 2 `inserted=0`. Số liệu chi tiết:
+[`docs/test-evidence.md`](docs/test-evidence.md).
 
 ---
 
@@ -147,9 +143,9 @@ kiểm tra end-to-end.
 | `python -m etl run` | Chạy ETL đầy đủ (sau khi merge A + B) |
 | `python -m etl run --dry-run` | Extract + transform + ghi reject, không load dim/fact |
 | `python -m etl run --config config/etl.yaml` | Chỉ định file cấu hình |
-| `pytest -q -m "not integration"` | Test không cần A/B (foundation + load + batch) |
-| `pytest -q -m integration` | Test end-to-end, chỉ xanh sau khi merge A + B |
-| `pytest -q` | Toàn bộ test (integration sẽ đỏ khi A/B còn stub) |
+| `pytest -q -m "not integration"` | Test nhanh (foundation + load + batch) |
+| `pytest -q -m integration` | Test end-to-end C07/C08 trên MySQL thật |
+| `pytest -q` | Toàn bộ test |
 | `pytest tests/test_rules.py -q` | Chạy test của B |
 
 > **Không dùng `down -v` giữa hai lần chạy chứng minh idempotency.** Chỉ dùng khi cần reset demo từ đầu.
@@ -290,10 +286,10 @@ thường gặp: MySQL chưa lên (`DB_UNAVAILABLE`), CSV sai header/encoding
 
 ### 7.7. Test integration đỏ
 
-`tests/test_idempotency.py` và `tests/test_failure.py` cần A + B. Trên nhánh
-`feat/C-load` chúng đỏ vì `etl/extract.py` còn `NotImplementedError`. Chạy
-`pytest -q -m "not integration"` để kiểm tra phần đã xong; chạy
-`pytest -q -m integration` sau khi merge.
+`tests/test_idempotency.py` và `tests/test_failure.py` cần MySQL đang chạy
+(`etl_mysql` tại `127.0.0.1:3306`). Nếu MySQL tắt, fixture `database` sẽ
+`skip`; nếu DB lên nhưng schema thiếu, test fail với lỗi kết nối rõ ràng.
+Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB.
 
 ---
 
@@ -356,3 +352,4 @@ Get-Content artifacts\run_<batch_id>\counts.json
 - Mọi bản ghi bị loại phải vào `etl_reject`.
 - Mỗi PR phải có test hoặc bằng chứng chạy thật.
 - Review DDL kho đích: `docs/ddl-review.md`.
+- Bằng chứng kiểm thử end-to-end T01–T12: `docs/test-evidence.md`.

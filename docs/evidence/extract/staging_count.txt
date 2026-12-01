@@ -1,0 +1,9 @@
+$ docker exec etl_mysql mysql -uetl -petl_password -e "SELECT batch_id, COUNT(*) AS sv FROM edu_dw.stg_sinh_vien GROUP BY batch_id; SELECT batch_id, COUNT(*) AS tt FROM edu_dw.stg_thanh_toan GROUP BY batch_id; SELECT COUNT(*) AS tong_sv FROM edu_dw.stg_sinh_vien; SELECT COUNT(*) AS tong_tt FROM edu_dw.stg_thanh_toan;"
+batch_id	sv
+a0000000-1111-4aaa-8aaa-000000000001	60
+batch_id	tt
+a0000000-1111-4aaa-8aaa-000000000001	60
+tong_sv
+60
+tong_tt
+60

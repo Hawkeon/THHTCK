@@ -1,0 +1,5 @@
+2026-12-01 11:29:32,568 | INFO | a0000000-1111-4aaa-8aaa-000000000001 | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\a-extract\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\a-extract\artifacts\run_a0000000-1111-4aaa-8aaa-000000000001\landing\students.csv
+2026-12-01 11:29:32,633 | INFO | a0000000-1111-4aaa-8aaa-000000000001 | etl.extract | Extracted payments: rows=60 source=payment_db.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\a-extract\artifacts\run_a0000000-1111-4aaa-8aaa-000000000001\landing\payments.jsonl
+batch_id=a0000000-1111-4aaa-8aaa-000000000001
+extract_students -> 60
+extract_payments -> 60

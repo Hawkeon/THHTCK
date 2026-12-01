@@ -22,6 +22,7 @@
 | D13 | Không dùng pandas | Rule viết bằng Python thuần | Nền chung + B | 2026-11-30 | CHỐT |
 | D14 | Không truncate | Idempotency bằng unique + upsert | Nền chung + C | 2026-11-30 | CHỐT |
 | D15 | Mã reject `INVALID_VALUE` | Thêm mã Reject cho dữ liệu vượt độ dài cột đích (`ho_ten` 100, `lop` 20, `khoa` 100); tránh pydantic biến lỗi một dòng thành fatal cả batch | B + PM | 2026-12-01 | CHỐT |
+| D16 | Reject sinh trong lúc load | `STALE_RECORD`/`SKIPPED` sinh trong transaction dim/fact (theo GIAO_VIEC_C Bước 3) bị rollback cùng transaction — chấp nhận là deviation so với câu chữ §7; reject của transform vẫn ghi bằng connection riêng trước transaction | C + PM | 2026-12-01 | CHỐT |
 
 ## 2. Quyết định chờ nhóm chốt
 
@@ -73,6 +74,27 @@ Lý do: Cột đích giới hạn độ dài (ho_ten 100, lop 20, khoa 100). Kh�
   Chỉ B: etl/rules.py dùng mã này; DQ report đếm tự động theo mã.
 Phương án thay thế: Dùng MISSING_REQUIRED_FIELD / INVALID_STATUS — sai ngữ nghĩa.
 Người đồng ý: Chủ dự án (duyệt qua PM, 2026-12-01)
+Ngày: 2026-12-01
+Trạng thái: CHỐT
+```
+
+### 5.2. D16 — Reject sinh trong transaction load
+
+```text
+Người đề xuất: QA (N-01) + PM
+Contract muốn đổi: cách đọc docs/contracts.md §7 "Reject được ghi bằng
+  connection riêng/autocommit để không mất khi load rollback"
+Lý do: §7 nói chung về reject; nhưng STALE_RECORD/SKIPPED chỉ được biết
+  bên trong transaction dim/fact (upsert quyết định theo bản đích hiện có),
+  và GIAO_VIEC_C Bước 3 quy định ghi chúng trong transaction của load.
+  Muốn sống sót rollback phải đổi chữ ký load để trả reject rồi ghi lại sau
+  rollback — ngoài phạm vi bài.
+Quyết định: reject của transform (biết trước khi load) ghi bằng connection
+  riêng trước transaction, đúng §7. STALE_RECORD/SKIPPED sinh trong load
+  rollback cùng transaction — deviation chấp nhận, ghi nhận tại đây.
+Ảnh hưởng: chỉ C (etl/load.py giữ nguyên); không đổi DDL/models/chữ ký.
+Test cần cập nhật: không (QA đã ghi nhận là discrepancy N-01).
+Người đồng ý: PM (2026-12-01), phạm vi bài học.
 Ngày: 2026-12-01
 Trạng thái: CHỐT
 ```

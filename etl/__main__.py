@@ -6,9 +6,9 @@ import argparse
 from collections.abc import Sequence
 
 from .config import load_settings
-from .errors import ETLError
+from .errors import ETLError, RuleError
 from .logging import configure_logging, get_logger
-from .pipeline import run
+from .pipeline import CHAOS_MODES, run
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,6 +30,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Path to config/etl.yaml",
     )
+    run_parser.add_argument(
+        "--chaos",
+        choices=CHAOS_MODES,
+        default=None,
+        help="Inject one deterministic failure scenario (spec 5.3)",
+    )
     return parser
 
 
@@ -42,10 +48,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "run":
             settings = load_settings(args.config)
-            return run(settings=settings, dry_run=args.dry_run)
+            return run(
+                settings=settings,
+                dry_run=args.dry_run,
+                chaos=args.chaos,
+            )
         parser.error(f"Unknown command: {args.command}")
         return 2
     except ETLError as exc:
+        logger.error("%s", exc)
+        return 1
+    except RuleError as exc:
         logger.error("%s", exc)
         return 1
     except NotImplementedError as exc:

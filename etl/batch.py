@@ -1,8 +1,68 @@
-"""Batch audit lifecycle. Owner: C."""
+"""Batch audit lifecycle. Owner: C.
+
+Every pipeline run is recorded in ``etl_batch``:
+
+    create_batch(RUNNING) -> update_batch_counts(...) -> finish_batch(SUCCESS|FAILED)
+
+The batch row is committed before any data load, so a failure later in the
+pipeline still leaves an auditable row behind.
+"""
 
 from __future__ import annotations
 
-from .config import Settings
+import pymysql
+
+from .config import Settings, get_settings
+from .db import target_connection
+from .errors import LoadError
+from .logging import get_logger
+
+logger = get_logger(__name__)
+
+_FINISH_STATUSES = frozenset({"SUCCESS", "FAILED"})
+
+# Column whitelist: SQL fragments below are built only from these constants.
+_COUNT_COLUMNS = {
+    "extracted": "extracted",
+    "valid": "valid",
+    "rejected": "rejected",
+    "inserted": "inserted",
+    "updated": "updated",
+    "skipped": "skipped",
+}
+
+_BATCH_COLUMNS = (
+    "batch_id",
+    "run_mode",
+    "status",
+    "source_file_hash",
+    "started_at",
+    "finished_at",
+    "extracted",
+    "valid",
+    "rejected",
+    "inserted",
+    "updated",
+    "skipped",
+    "error_message",
+)
+
+_CREATE_BATCH_SQL = """
+    INSERT INTO etl_batch (batch_id, run_mode, status, source_file_hash)
+    VALUES (%s, %s, 'RUNNING', %s)
+"""
+
+_FINISH_BATCH_SQL = """
+    UPDATE etl_batch
+    SET status = %s,
+        finished_at = NOW(),
+        error_message = %s
+    WHERE batch_id = %s
+"""
+
+_SELECT_BATCH_SQL = (
+    "SELECT " + ", ".join(_BATCH_COLUMNS) + " FROM etl_batch WHERE batch_id = %s"
+)
 
 
 def create_batch(
@@ -12,7 +72,18 @@ def create_batch(
     settings: Settings | None = None,
 ) -> None:
     """Insert etl_batch with status RUNNING and commit immediately."""
-    raise NotImplementedError("C03: implement create_batch")
+    resolved = settings or get_settings()
+    try:
+        with target_connection(resolved, autocommit=True) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    _CREATE_BATCH_SQL,
+                    (batch_id, run_mode, source_file_hash),
+                )
+    except pymysql.MySQLError as exc:
+        raise LoadError(f"Failed to create batch {batch_id}: {exc}") from exc
+
+    logger.info("Created batch %s (mode=%s)", batch_id, run_mode)
 
 
 def update_batch_counts(
@@ -27,7 +98,41 @@ def update_batch_counts(
     settings: Settings | None = None,
 ) -> None:
     """Update only the provided count columns."""
-    raise NotImplementedError("C03: implement update_batch_counts")
+    provided = {
+        "extracted": extracted,
+        "valid": valid,
+        "rejected": rejected,
+        "inserted": inserted,
+        "updated": updated,
+        "skipped": skipped,
+    }
+    assignments: list[str] = []
+    parameters: list[object] = []
+    for key, value in provided.items():
+        if value is None:
+            continue
+        if value < 0:
+            raise ValueError(f"Batch counter '{key}' must be >= 0, got {value}")
+        assignments.append(f"{_COUNT_COLUMNS[key]} = %s")
+        parameters.append(int(value))
+
+    if not assignments:
+        return
+
+    parameters.append(batch_id)
+    sql = f"UPDATE etl_batch SET {', '.join(assignments)} WHERE batch_id = %s"
+
+    resolved = settings or get_settings()
+    try:
+        with target_connection(resolved, autocommit=True) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(sql, tuple(parameters))
+    except pymysql.MySQLError as exc:
+        raise LoadError(
+            f"Failed to update counts for batch {batch_id}: {exc}"
+        ) from exc
+
+    logger.info("Updated batch %s counts: %s", batch_id, provided)
 
 
 def finish_batch(
@@ -37,9 +142,35 @@ def finish_batch(
     settings: Settings | None = None,
 ) -> None:
     """Set status SUCCESS/FAILED, finished_at and optional error_message."""
-    raise NotImplementedError("C03: implement finish_batch")
+    if status not in _FINISH_STATUSES:
+        raise ValueError(
+            f"finish_batch status must be one of {sorted(_FINISH_STATUSES)}, got {status!r}"
+        )
+
+    resolved = settings or get_settings()
+    try:
+        with target_connection(resolved, autocommit=True) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(_FINISH_BATCH_SQL, (status, error_message, batch_id))
+                if cursor.rowcount == 0:
+                    logger.warning("finish_batch found no row for batch %s", batch_id)
+    except pymysql.MySQLError as exc:
+        raise LoadError(
+            f"Failed to finish batch {batch_id} with status {status}: {exc}"
+        ) from exc
+
+    logger.info("Finished batch %s (status=%s)", batch_id, status)
 
 
 def get_batch(batch_id: str, settings: Settings | None = None) -> dict | None:
     """Return one etl_batch row as a dict (for tests/evidence)."""
-    raise NotImplementedError("C03: implement get_batch")
+    resolved = settings or get_settings()
+    try:
+        with target_connection(resolved) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(_SELECT_BATCH_SQL, (batch_id,))
+                row = cursor.fetchone()
+    except pymysql.MySQLError as exc:
+        raise LoadError(f"Failed to read batch {batch_id}: {exc}") from exc
+
+    return dict(row) if row is not None else None

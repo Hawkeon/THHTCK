@@ -54,6 +54,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         logger.warning("Interrupted by user")
         return 130
+    except Exception:
+        # Unexpected failures still exit with the ETL error code, not a
+        # traceback dumped at the user. The pipeline logs the stacktrace and
+        # marks the batch FAILED when the failure happens inside run().
+        logger.exception("Unexpected failure")
+        return 1
 
 
 if __name__ == "__main__":

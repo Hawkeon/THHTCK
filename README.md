@@ -6,7 +6,20 @@ Dự án nhỏ minh họa quy trình **ETL** từ hai nguồn độc lập:
 - **Finance:** MySQL `payment_db.thanh_toan`.
 - **Đích:** MySQL `edu_dw` với `dim_sinh_vien`, `fact_thanh_toan` và các bảng audit.
 
-> **Trạng thái hiện tại:** nền (foundation) đã dựng xong. Các module `extract`, `transform`, `dq`, `load`, `pipeline` đang là stub có chữ ký hàm và `NotImplementedError`, chờ A/B/C triển khai theo phiếu giao việc.
+> **Trạng thái hiện tại (nhánh `feat/C-load`):** tầng load, batch audit, pipeline và CLI đã triển khai (C02–C05) cùng test tầng load (C06). `extract` (A) và `transform`/`dq` (B) vẫn là stub trên nhánh này, nên `python -m etl run` chỉ chạy end-to-end sau khi merge A + B vào `dev`. Xem bảng trạng thái module bên dưới.
+
+### Trạng thái module
+
+| Module | Chủ sở hữu | Trạng thái trên `feat/C-load` |
+|---|---|---|
+| `etl/extract.py` | A | Stub — chờ merge `feat/A-extract` |
+| `etl/rules.py`, `etl/transform.py`, `etl/dq.py` | B | Stub — chờ merge `feat/B-transform` |
+| `etl/load.py` | C | Xong (C02) — insert/skip/update SCD1, reject, orphan |
+| `etl/batch.py` | C | Xong (C03) — vòng đời `RUNNING → SUCCESS/FAILED` |
+| `etl/pipeline.py` | C | Xong (C04) — 10 bước, transaction/rollback, artifacts |
+| `etl/__main__.py` | C | Xong (C05) — `run`, `--dry-run`, `--config`, exit 0/1 |
+| `tests/test_load.py`, `tests/test_batch.py` | C | Xong (C06) — chạy được ngay, cần MySQL |
+| `tests/test_idempotency.py`, `tests/test_failure.py` | C | Đã viết, đánh dấu `-m integration`; **đỏ** cho tới khi A + B merge |
 
 ---
 
@@ -111,7 +124,15 @@ python -m etl --help
 python -m etl run --dry-run
 ```
 
-Hiện tại `run` sẽ báo `Not implemented yet` cho đến khi C hoàn thiện pipeline.
+Trên nhánh `feat/C-load` (chưa merge A/B), `run` và `run --dry-run` dừng ở
+`extract_students` với `NotImplementedError: A05: implement CSV extractor`:
+
+- pipeline vẫn tạo batch `DRY_RUN`/`FULL`, ghi `artifacts/run_<batch_id>/etl.log`,
+- đánh dấu batch `FAILED` kèm `error_message`,
+- CLI trả exit code `1` (không dump traceback ra ngoài).
+
+Sau khi merge `feat/A-extract` + `feat/B-transform`, chạy lại hai lệnh trên để
+kiểm tra end-to-end.
 
 ---
 
@@ -123,9 +144,12 @@ Hiện tại `run` sẽ báo `Not implemented yet` cho đến khi C hoàn thiệ
 | `docker compose down` | Tắt MySQL, giữ dữ liệu |
 | `docker compose down -v` | Xóa volume, reset sạch dữ liệu |
 | `docker compose logs -f mysql` | Xem log MySQL |
-| `python -m etl run` | Chạy ETL đầy đủ (sau khi C xong) |
-| `python -m etl run --dry-run` | Chỉ extract + transform, không load |
-| `pytest -q` | Chạy toàn bộ test |
+| `python -m etl run` | Chạy ETL đầy đủ (sau khi merge A + B) |
+| `python -m etl run --dry-run` | Extract + transform + ghi reject, không load dim/fact |
+| `python -m etl run --config config/etl.yaml` | Chỉ định file cấu hình |
+| `pytest -q -m "not integration"` | Test không cần A/B (foundation + load + batch) |
+| `pytest -q -m integration` | Test end-to-end, chỉ xanh sau khi merge A + B |
+| `pytest -q` | Toàn bộ test (integration sẽ đỏ khi A/B còn stub) |
 | `pytest tests/test_rules.py -q` | Chạy test của B |
 
 > **Không dùng `down -v` giữa hai lần chạy chứng minh idempotency.** Chỉ dùng khi cần reset demo từ đầu.
@@ -251,6 +275,26 @@ docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; SHOW TABLES
 docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; DESCRIBE etl_reject;"
 ```
 
+### 7.6. Pipeline trả exit code 1
+
+Kiểm tra batch gần nhất và artifact của lần chạy:
+
+```powershell
+docker compose exec mysql mysql -uetl -petl_password -e "SELECT batch_id, run_mode, status, error_message FROM edu_dw.etl_batch ORDER BY started_at DESC LIMIT 5;"
+docker compose exec mysql mysql -uetl -petl_password -e "SELECT COUNT(*) FROM edu_dw.etl_reject WHERE batch_id = '<batch_id>';"
+```
+
+Mỗi lần chạy để lại `artifacts/run_<batch_id>/etl.log` (kể cả khi FAILED). Lỗi
+thường gặp: MySQL chưa lên (`DB_UNAVAILABLE`), CSV sai header/encoding
+(`INVALID_HEADER`/`INVALID_ENCODING`), hoặc A/B còn stub trên nhánh chưa merge.
+
+### 7.7. Test integration đỏ
+
+`tests/test_idempotency.py` và `tests/test_failure.py` cần A + B. Trên nhánh
+`feat/C-load` chúng đỏ vì `etl/extract.py` còn `NotImplementedError`. Chạy
+`pytest -q -m "not integration"` để kiểm tra phần đã xong; chạy
+`pytest -q -m integration` sau khi merge.
+
 ---
 
 ## 8. Quy ước dữ liệu
@@ -265,10 +309,50 @@ docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; DESCRIBE et
 
 ---
 
-## 9. Ghi chú cho nhóm
+## 9. Demo nhanh và artifacts
+
+### 9.1. Script demo
+
+```powershell
+# Chạy demo: bật MySQL (nếu cần) rồi chạy pipeline
+.\scripts\run_demo.ps1
+
+# Chạy 2 lần liên tiếp để chứng minh idempotency (lần 2 inserted = 0)
+.\scripts\run_demo.ps1 -RunTwice
+
+# Reset sạch dữ liệu demo (xóa volume MySQL) rồi bật lại
+.\scripts\reset_demo.ps1            # hỏi xác nhận
+.\scripts\reset_demo.ps1 -Force     # không hỏi, dùng cho CI/demo tự động
+```
+
+`reset_demo.ps1` xóa toàn bộ dữ liệu trong volume MySQL. Không dùng giữa hai
+lần chạy dùng để chứng minh idempotency.
+
+### 9.2. Artifacts mỗi lần chạy
+
+```text
+artifacts/run_<batch_id>/
+├── etl.log          # log của pipeline, có batch_id trên mọi dòng
+├── landing/         # A ghi: students.csv, payments.jsonl
+├── dq_report.json   # B trả dict, C ghi
+├── rejects.csv      # B trả rows, C ghi
+└── counts.json      # input/valid/rejected + inserted/updated/skipped
+```
+
+Kiểm tra nhanh sau khi chạy:
+
+```powershell
+Get-ChildItem artifacts | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+Get-Content artifacts\run_<batch_id>\counts.json
+```
+
+---
+
+## 10. Ghi chú cho nhóm
 
 - Không sửa `etl/models.py`, `sql/warehouse/01_schema.sql`, `etl/config.py`, `etl/db.py` mà không báo nhóm.
 - Không truncate bảng để chứng minh idempotency.
 - Không commit `.env`.
 - Mọi bản ghi bị loại phải vào `etl_reject`.
 - Mỗi PR phải có test hoặc bằng chứng chạy thật.
+- Review DDL kho đích: `docs/ddl-review.md`.

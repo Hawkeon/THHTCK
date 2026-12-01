@@ -1,0 +1,21 @@
+$ ls -l artifacts/run_a0000000-1111-4aaa-8aaa-000000000001/landing
+total 20
+-rw-r--r-- 1 Admin 197121 11592 Dec  1 11:29 payments.jsonl
+-rw-r--r-- 1 Admin 197121  6134 Dec  1 11:29 students.csv
+
+$ wc -l artifacts/run_a0000000-1111-4aaa-8aaa-000000000001/landing/*
+   61 artifacts/run_a0000000-1111-4aaa-8aaa-000000000001/landing/students.csv
+   60 artifacts/run_a0000000-1111-4aaa-8aaa-000000000001/landing/payments.jsonl
+  121 total
+
+$ head -2 students.csv
+ma_sv,ho_ten,ngay_sinh,email,lop,khoa,updated_at
+ sv-1 ,Trần Văn Ngân,2003-04-05, SV001@Example.EDU.VN ,MMT1,Công nghệ thông tin,2025-01-11 08:00:00
+
+$ head -2 payments.jsonl
+{"hoc_ky": "HK2-2026", "ma_giao_dich": " gd-1 ", "ma_sinh_vien": " sv-1 ", "ngay_thanh_toan": "2025-02-02", "so_tien": "400.000", "trang_thai": "success", "updated_at": "2025-01-16 09:00:00"}
+{"hoc_ky": "hk1-2025", "ma_giao_dich": "GD-000002", "ma_sinh_vien": "SV-002", "ngay_thanh_toan": "03-03-2025", "so_tien": "2,500,000", "trang_thai": "PENDING", "updated_at": "2025-01-17 09:00:00"}
+
+$ sha256sum landing/students.csv data/raw/sinh_vien.csv
+1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 *artifacts/run_a0000000-1111-4aaa-8aaa-000000000001/landing/students.csv
+1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 *data/raw/sinh_vien.csv

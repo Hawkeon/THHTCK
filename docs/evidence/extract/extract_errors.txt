@@ -1,0 +1,4 @@
+[1] batch_id=b0000000-2222-4bbb-8bbb-000000000002 source=artifacts\bad_header.csv
+ExtractError: INVALID_HEADER: expected ['ma_sv', 'ho_ten', 'ngay_sinh', 'email', 'lop', 'khoa', 'updated_at'], got ['SV001', 'Nguyễn Văn An', '15/03/2004', 'sv001@example.edu.vn', 'CNTT1', 'Công nghệ thông tin', '2025-01-10 08:00:00']
+[2] batch_id=c0000000-3333-4ccc-8ccc-000000000003 port=1
+ExtractError: DB_UNAVAILABLE: Cannot connect to MySQL database 'payment_db': (2003, "Can't connect to MySQL server on '127.0.0.1' ([WinError 10061] No connection could be made because the target machine actively refused it)")

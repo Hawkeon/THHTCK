@@ -1,6 +1,6 @@
 # Report tables — Auditable ETL (phase 2 C)
 
-Generated 2026-12-01 15:19:54. Every number below comes from the recorded run.
+Generated 2026-12-01 16:02:16. Every number below comes from the recorded run.
 
 ## Test matrix (T01-T12)
 
@@ -23,8 +23,8 @@ Generated 2026-12-01 15:19:54. Every number below comes from the recorded run.
 
 | Run | batch_id | status | inserted | updated | skipped |
 |---|---|---|---|---|---|
-| run 1 | cd4018bb-0dfe-4153-9109-2a3089729432 | SUCCESS | 0 | 0 | 98 |
-| run 2 | e4854de5-d44e-4f74-9657-b59bb3e45022 | SUCCESS | 0 | 0 | 98 |
+| run 1 | 9b3bd50b-ef51-48e5-93f0-b094bd9b5575 | SUCCESS | 0 | 0 | 98 |
+| run 2 | ef64db98-3517-4bf4-9270-8401d6278a8a | SUCCESS | 0 | 0 | 98 |
 
 ## DQ scorecard (run 1)
 
@@ -36,17 +36,19 @@ Generated 2026-12-01 15:19:54. Every number below comes from the recorded run.
 | consistency | 0.9833 |
 | timeliness | 0.9833 |
 
-## Replay artifact reconciliation (post bug-fix audit)
+## Replay artifact reconciliation
 
-Replay batch `e4854de5-d44e-4f74-9657-b59bb3e45022`, recorded above.
+Run 2 (replay) batch `ef64db98-3517-4bf4-9270-8401d6278a8a`:
 
 | Check | Value |
 |---|---|
-| `etl_batch.rejected` | 120 |
-| transform rejects (`counts.json`) | 22 |
-| `etl_reject` rows for the batch | 120 (98 `STALE_RECORD`) |
-| `rejects.csv` lines including header | 121 |
+| `etl_batch.rejected` (transform + load-time stale) | 120 |
+| transform rejects (`counts.json`, stage-scoped) | 22 |
+| `etl_reject` rows for the batch | 120 (including 98 `STALE_RECORD`) |
+| `rejects.csv` data rows (header excluded) | 120 |
 | `dq_report.reject_by_code["STALE_RECORD"]` | 98 |
 | consistency / flag | 0.9833 / none |
+| batch = etl_reject = rejects.csv data rows | yes |
+| etl_reject STALE = dq STALE | yes |
 
-Load-time `STALE_RECORD` rows now reach `rejects.csv`, `dq_report.reject_by_code` and `etl_batch.rejected`, matching `etl_reject`. See `acceptance-report.md`.
+Load-time `STALE_RECORD` rows are written on their own autocommit connection and re-read after the load transaction commits, so `etl_batch.rejected`, `etl_reject` and `rejects.csv` include them; `counts.json` keeps stage-scoped transform counts (contracts §11).

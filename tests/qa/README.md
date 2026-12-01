@@ -137,7 +137,7 @@ marked **conflict** are places where the documents disagreed.
   `... kept row_no=N, source_updated_at=...; superseded row_no=M (...)`.
 - **A-11 — null-vs-null load. RESOLVED.** `_is_stale` returns True when the
   incoming timestamp is None; the loader counts a skip and writes
-  `STALE_RECORD`/`SKIPPED`. (Durability caveat: see N-01.)
+  `STALE_RECORD`/`SKIPPED`. (Durability is covered by N-01, now resolved.)
 - **A-12 — DQ report shape (conflict). RESOLVED in favour of GIAO_VIEC_B
   step 6.** `build_dq_report` returns `students`, `payments`,
   `reconciliation`, `reject_by_code`, `warnings`, `load` — the B step 6
@@ -165,16 +165,18 @@ marked **conflict** are places where the documents disagreed.
 - **A-19 — CHAR padding. RESOLVED.** Standard UUID batch ids are exactly 36
   chars and `qa-` ids are 35; retrieval never pads, and no test depends on it.
 
-### Implementation discrepancy reported, not patched
+### Implementation discrepancies
 
-- **N-01 — stale rejects can be rolled back.** `docs/contracts.md` §7 says
-  rejects are written on a separate/autocommit connection so they survive a
-  load rollback. `load_students`/`load_payments` write their
-  `STALE_RECORD`/`SKIPPED` rows on the caller-supplied connection
-  (`_apply_students` / `_apply_payments` in `etl/load.py`). Inside
-  `pipeline.run`, those rows share the dim/fact transaction, so a later
-  failure rolls them back while `load_rejects` rows survive. No test asserts
-  this (it would be red by contract); reported for the stream C owner.
+- **N-01 — stale rejects can be rolled back. RESOLVED.** `docs/contracts.md` §7
+  says rejects are written on a separate/autocommit connection so they survive
+  a load rollback. `load_students`/`load_payments` now collect their
+  `STALE_RECORD`/`SKIPPED` rejects and persist them through `load_rejects` on
+  a connection the load owns, after the dim/fact transaction work, so the rows
+  survive a rollback of the caller's transaction (decision D21). The pipeline
+  reads them back with `get_stale_rejects` after commit, so
+  `etl_batch.rejected`, `etl_reject`, `rejects.csv` and
+  `dq_report.reject_by_code` all include them (`counts.json` stays
+  stage-scoped). Covered by `tests/test_stale_artifacts.py`.
 
 ## Notes
 

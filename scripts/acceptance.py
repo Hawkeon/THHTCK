@@ -23,6 +23,7 @@ directory name created by that subprocess.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import subprocess
 import sys
@@ -216,6 +217,120 @@ def _batch_evidence(
     )
 
 
+def _fmt(value: Any) -> str:
+    return "n/a" if value is None else str(value)
+
+
+def _reject_counts(settings: Any, batch_id: str) -> tuple[int, int]:
+    """Return (etl_reject rows, STALE_RECORD rows) for one batch."""
+    with target_connection(settings) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) AS n FROM etl_reject WHERE batch_id = %s",
+                (batch_id,),
+            )
+            total = int(cursor.fetchone()["n"])
+            cursor.execute(
+                "SELECT COUNT(*) AS n FROM etl_reject "
+                "WHERE batch_id = %s AND rule_code = 'STALE_RECORD'",
+                (batch_id,),
+            )
+            stale = int(cursor.fetchone()["n"])
+    return total, stale
+
+
+def _csv_data_rows(path: Path | None) -> int | None:
+    """Count data rows in rejects.csv (header excluded)."""
+    if path is None or not path.exists():
+        return None
+    try:
+        with path.open(encoding="utf-8", newline="") as handle:
+            rows = sum(1 for _ in csv.reader(handle))
+    except (OSError, csv.Error):
+        return None
+    return max(rows - 1, 0)
+
+
+def _transform_rejects(counts: dict[str, Any] | None) -> int | None:
+    if not counts:
+        return None
+    try:
+        return int(counts["students"]["rejected"]) + int(
+            counts["payments"]["rejected"]
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _reconciliation(
+    settings: Any,
+    run_dir: Path | None,
+    batch: dict[str, Any] | None,
+    counts: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Compare one run's audit counter, etl_reject rows and artifacts."""
+    if run_dir is None or batch is None:
+        return None
+    batch_id = run_dir.name[len("run_"):]
+    reject_total, stale_total = _reject_counts(settings, batch_id)
+    dq = _load_json(run_dir / "dq_report.json") or {}
+    dq_stale = (dq.get("reject_by_code") or {}).get("STALE_RECORD")
+    consistency = (dq.get("dimensions") or {}).get("consistency")
+    flag = (dq.get("flags") or {}).get("consistency")
+    csv_rows = _csv_data_rows(run_dir / "rejects.csv")
+    batch_rejected = int(batch["rejected"])
+    return {
+        "batch_id": batch_id,
+        "batch_rejected": batch_rejected,
+        "transform_rejects": _transform_rejects(counts),
+        "reject_total": reject_total,
+        "stale_total": stale_total,
+        "csv_data_rows": csv_rows,
+        "dq_stale": dq_stale,
+        "consistency": consistency,
+        "consistency_flag": flag,
+        "counts_ok": batch_rejected == reject_total == csv_rows,
+        "stale_ok": dq_stale == stale_total,
+    }
+
+
+def _reconciliation_lines(
+    rec: dict[str, Any] | None, *, label: str
+) -> list[str]:
+    if rec is None:
+        return [
+            f"{label}: no artifact reconciliation (run batch or artifacts missing).",
+            "",
+        ]
+    return [
+        f"{label} batch `{rec['batch_id']}`:",
+        "",
+        "| Check | Value |",
+        "|---|---|",
+        f"| `etl_batch.rejected` (transform + load-time stale) | {rec['batch_rejected']} |",
+        f"| transform rejects (`counts.json`, stage-scoped) | {_fmt(rec['transform_rejects'])} |",
+        f"| `etl_reject` rows for the batch | {rec['reject_total']} "
+        f"(including {rec['stale_total']} `STALE_RECORD`) |",
+        f"| `rejects.csv` data rows (header excluded) | {_fmt(rec['csv_data_rows'])} |",
+        f"| `dq_report.reject_by_code[\"STALE_RECORD\"]` | {_fmt(rec['dq_stale'])} |",
+        f"| consistency / flag | {_fmt(rec['consistency'])} / "
+        f"{rec['consistency_flag'] or 'none'} |",
+        f"| batch = etl_reject = rejects.csv data rows | "
+        f"{'yes' if rec['counts_ok'] else 'no'} |",
+        f"| etl_reject STALE = dq STALE | "
+        f"{'yes' if rec['stale_ok'] else 'no'} |",
+        "",
+    ]
+
+
+RECONCILIATION_NOTE = (
+    "Load-time `STALE_RECORD` rows are written on their own autocommit "
+    "connection and re-read after the load transaction commits, so "
+    "`etl_batch.rejected`, `etl_reject` and `rejects.csv` include them; "
+    "`counts.json` keeps stage-scoped transform counts (contracts §11)."
+)
+
+
 def _chaos_case(
     code: str,
     mode: str,
@@ -373,6 +488,9 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
         )
     )
 
+    recon1 = _reconciliation(settings, dir1, batch1, counts1)
+    recon2 = _reconciliation(settings, dir2, batch2, counts2)
+
     # T05-T07 — chaos.
     chaos_rows = [
         ("T05", "target_down"),
@@ -513,6 +631,8 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
         dq1=dq1,
         artifacts_dir=artifacts_dir,
         exit_code=exit_code,
+        recon1=recon1,
+        recon2=recon2,
     )
     _print_summary(results, exit_code)
     return exit_code
@@ -528,6 +648,8 @@ def _write_reports(
     dq1: dict[str, Any] | None,
     artifacts_dir: Path,
     exit_code: int,
+    recon1: dict[str, Any] | None,
+    recon2: dict[str, Any] | None,
 ) -> None:
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     generated = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -557,25 +679,19 @@ def _write_reports(
             f"{_escape(row.evidence)} | `{row.command}` |"
         )
 
+    lines.extend(["", "## Artifact reconciliation", ""])
+    lines.extend(_reconciliation_lines(recon1, label="Run 1"))
+    lines.extend(_reconciliation_lines(recon2, label="Run 2 (replay)"))
+    lines.extend([RECONCILIATION_NOTE, ""])
     lines.extend(
         [
+            "## Feature coverage",
             "",
-            "## STALE_RECORD artifact gap (known defect, PM-noted)",
-            "",
-            "Load-time `STALE_RECORD`/`SKIPPED` rejects are inserted inside the "
-            "dim/fact transaction in `etl/load.py`, while `dq_report.reject_by_code` "
-            "and `rejects.csv` are built by `etl/pipeline.py` from transform-stage "
-            "rejects only. `etl_reject` therefore contains more rows than those two "
-            "artifacts. This branch does not compare the two counts; the gap is "
-            "covered by the follow-up fix across `etl/extract.py`, `etl/load.py` "
-            "and `etl/pipeline.py` after the three streams merge. Acceptance "
-            "evidence will be regenerated on merged `dev` after that fix.",
-            "",
-            "## Pending after merge",
-            "",
-            "- T10/T11 require stream B (`etl/dq.py` dimensions + `render_dq_trend`).",
-            "- T12 requires stream A (`tests/test_schema_drift.py`).",
-            "- Rows listed as SKIP above become mandatory once their stream is merged.",
+            "- T10/T11 are run when `etl/dq.py` provides the scorecard and "
+            "`render_dq_trend`; otherwise they report SKIP.",
+            "- T12 is run when `tests/test_schema_drift.py` is present; otherwise "
+            "it reports SKIP.",
+            "- SKIP rows never count as PASS and are not mandatory.",
             "",
         ]
     )
@@ -628,21 +744,18 @@ def _write_reports(
             table_lines.append(f"| {key} | {value if value is not None else '—'} |")
     else:
         table_lines.append(
-            "Pending: `dq_report.json` has no `dimensions` yet "
-            "(stream B not merged in this branch)."
+            "No `dimensions` in `dq_report.json`; T10 reports FAIL."
         )
 
     table_lines.extend(
         [
             "",
-            "## Known defect",
-            "",
-            "Load-time `STALE_RECORD` rows exist only in `etl_reject`; they are "
-            "absent from `dq_report.reject_by_code` and `rejects.csv` until the "
-            "follow-up fix (PM-noted) lands. See `acceptance-report.md`.",
+            "## Replay artifact reconciliation",
             "",
         ]
     )
+    table_lines.extend(_reconciliation_lines(recon2, label="Run 2 (replay)"))
+    table_lines.extend([RECONCILIATION_NOTE, ""])
     TABLES_PATH.write_text("\n".join(table_lines), encoding="utf-8")
 
 

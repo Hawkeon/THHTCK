@@ -1,0 +1,15 @@
+2026-12-01 23:07:02,942 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl | Pipeline start: batch=7967d70d-154b-4b8f-a68e-48f4b48768fb mode=FULL
+2026-12-01 23:07:02,954 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.batch | Created batch 7967d70d-154b-4b8f-a68e-48f4b48768fb (mode=FULL)
+2026-12-01 23:07:02,968 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\docs\evidence\runs\run_7967d70d-154b-4b8f-a68e-48f4b48768fb\landing\students.csv
+2026-12-01 23:07:02,994 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.extract | Extracted payments: rows=60 source=payment_db.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\audit-followup\docs\evidence\runs\run_7967d70d-154b-4b8f-a68e-48f4b48768fb\landing\payments.jsonl
+2026-12-01 23:07:03,026 | WARNING | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.transform | invalid optional email; storing NULL (row_no=58): abc@
+2026-12-01 23:07:03,026 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.transform | transform_students input=60 valid=51 rejected=9 warnings=1
+2026-12-01 23:07:03,054 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.transform | transform_payments input=60 valid=47 rejected=13
+2026-12-01 23:07:03,089 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.load | Wrote 22 reject rows for batch 7967d70d-154b-4b8f-a68e-48f4b48768fb
+2026-12-01 23:07:03,108 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.load | Wrote 51 reject rows for batch 7967d70d-154b-4b8f-a68e-48f4b48768fb
+2026-12-01 23:07:03,108 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.load | Students load: inserted=0 updated=0 skipped=51
+2026-12-01 23:07:03,123 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.load | Wrote 47 reject rows for batch 7967d70d-154b-4b8f-a68e-48f4b48768fb
+2026-12-01 23:07:03,123 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.load | Payments load: inserted=0 updated=0 skipped=47
+2026-12-01 23:07:03,143 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.batch | Updated batch 7967d70d-154b-4b8f-a68e-48f4b48768fb counts: {'extracted': 120, 'valid': 98, 'rejected': 120, 'inserted': 0, 'updated': 0, 'skipped': 98}
+2026-12-01 23:07:03,152 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl.batch | Finished batch 7967d70d-154b-4b8f-a68e-48f4b48768fb (status=SUCCESS)
+2026-12-01 23:07:03,152 | INFO | 7967d70d-154b-4b8f-a68e-48f4b48768fb | etl | Pipeline finished: batch=7967d70d-154b-4b8f-a68e-48f4b48768fb status=SUCCESS rejects=120 (transform=22 stale=98) students={'inserted': 0, 'updated': 0, 'skipped': 51} payments={'inserted': 0, 'updated': 0, 'skipped': 47}

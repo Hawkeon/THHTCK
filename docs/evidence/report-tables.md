@@ -1,6 +1,6 @@
 # Report tables — Auditable ETL (phase 2 C)
 
-Generated 2026-12-01 16:06:04. Every number below comes from the recorded run.
+Generated 2026-12-01 23:07:09. Every number below comes from the recorded run.
 
 ## Test matrix (T01-T12)
 
@@ -16,15 +16,15 @@ Generated 2026-12-01 16:06:04. Every number below comes from the recorded run.
 | T08 | trace --ma-sv SV005 | PASS |
 | T09 | trace --ma-giao-dich GD000005 | PASS |
 | T10 | Run 1 dq_report has 5 dimensions + details | PASS |
-| T11 | dq-trend --last 5 prints >=2 rows | PASS |
+| T11 | dq-trend --last 5 lists current run 1 + run 2 batch ids | PASS |
 | T12 | Schema drift tests pass | PASS |
 
 ## Run counts
 
 | Run | batch_id | status | inserted | updated | skipped |
 |---|---|---|---|---|---|
-| run 1 | 0b8e8881-8323-48d2-bbf0-55ad577b5506 | SUCCESS | 0 | 0 | 98 |
-| run 2 | bb36a7d3-8250-41ee-bffe-37ad8924a060 | SUCCESS | 0 | 0 | 98 |
+| run 1 | 382f6612-b6a9-422e-8a33-fd529896c920 | SUCCESS | 0 | 0 | 98 |
+| run 2 | 7967d70d-154b-4b8f-a68e-48f4b48768fb | SUCCESS | 0 | 0 | 98 |
 
 ## DQ scorecard (run 1)
 
@@ -38,10 +38,11 @@ Generated 2026-12-01 16:06:04. Every number below comes from the recorded run.
 
 ## Replay artifact reconciliation
 
-Run 2 (replay) batch `bb36a7d3-8250-41ee-bffe-37ad8924a060`:
+Run 2 (replay) batch `7967d70d-154b-4b8f-a68e-48f4b48768fb` ([artifact files](runs/run_7967d70d-154b-4b8f-a68e-48f4b48768fb/)):
 
 | Check | Value |
 |---|---|
+| Artifact directory | [`runs/run_7967d70d-154b-4b8f-a68e-48f4b48768fb/`](runs/run_7967d70d-154b-4b8f-a68e-48f4b48768fb/) |
 | `etl_batch.rejected` (transform + load-time stale) | 120 |
 | transform rejects (`counts.json`, stage-scoped) | 22 |
 | `etl_reject` rows for the batch | 120 (including 98 `STALE_RECORD`) |

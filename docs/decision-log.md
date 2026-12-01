@@ -31,6 +31,9 @@
 | D22 | Mã reject `INVALID_CSV_ROW` | Dòng CSV có số ô > số cột header bị reject thay vì bị `zip` cắt mất ô dư | B + PM | 2026-12-01 | CHỐT |
 | D23 | Công thức consistency | consistency = 1 − ORPHAN_STUDENT/input; load skipped và STALE_RECORD không tính là mất nhất quán | B + PM | 2026-12-01 | CHỐT |
 | D24 | Config theo `Settings` | `load_settings` parse `source.expected_columns` + `dq.warn_below`/`dq.fail_below`; consumer dùng đúng `Settings` được truyền, bỏ đọc lại path/env | A + B + C + PM | 2026-12-01 | CHỐT |
+| D25 | CSV logical record dùng chung | Extract/transform cùng parse `etl/csv_utils.py`; cả file CSV là chuỗi record logic (newline trong ô quoted không tách dòng); record lỗi strict thành staging + `INVALID_CSV_ROW`, không giết batch | PM + QA | 2026-12-01 | CHỐT |
+| D26 | Trace giới hạn lịch sử | `trace --last N` mặc định 3 batch khớp gần nhất, `0` = toàn bộ; không prune staging/reject; schema JSON 6 khóa giữ nguyên | C + PM | 2026-12-01 | CHỐT |
+| D27 | Evidence nghiệm thu bền vững | Artifact T03–T07 nằm ở `docs/evidence/runs/run_<batch_id>/` và được commit; T11 kiểm tra batch id run 1 + run 2 | C + PM | 2026-12-01 | CHỐT |
 
 ## 2. Quyết định chờ nhóm chốt
 
@@ -288,6 +291,80 @@ Quyết định:
   4. Bỏ mọi đọc lại path/env trong extract.py và dq.py.
 Ảnh hưởng: A (etl/extract.py, etl/config.py), B (etl/dq.py, etl/pipeline.py);
   test tests/test_schema_drift.py, tests/test_dq_scorecard.py.
+Ngày: 2026-12-01
+Trạng thái: CHỐT
+```
+
+### 5.11. D25 — CSV logical record dùng chung cho extract và transform
+
+```text
+Người đề xuất: PM + QA (bug audit item 6)
+Contract muốn đổi: hành vi extract/transform với CSV nhiều dòng quoted.
+Lý do: extract cũ split text theo physical line rồi mới csv.reader, nên ô
+  quoted chứa CRLF/LF bị tách thành nhiều record và batch bị hỏng âm thầm.
+  Transform lại parse raw_line bằng csv.reader([line]) nên hai tầng có thể
+  bất đồng về số ô.
+Quyết định:
+  1. Thêm etl/csv_utils.py: split_records() quét text quote-aware thành các
+     record logic (newline trong ô quoted được giữ), parse_record() parse một
+     record bằng csv.reader(strict=True), pad_cells() pad record ngắn.
+  2. Extract parse cả file đã decode, bỏ record trắng, validate header, pad
+     record ngắn, row_no đánh theo record logic, raw_line giữ nguyên record
+     logic (kể cả newline nhúng).
+  3. Transform parse lại raw_line bằng cùng helper. raw_line không rỗng mà
+     parse strict lỗi -> INVALID_CSV_ROW (không phải MISSING_REQUIRED_FIELD);
+     số ô > header -> INVALID_CSV_ROW như cũ.
+  4. Header hỏng vẫn fatal INVALID_HEADER. Lỗi parse ở data record không giết
+     batch: raw text đã đọc được lưu thành staging row với ô rỗng, transform
+     reject. Quote không đóng có thể nuốt các physical line còn lại thành một
+     record logic lỗi — đây là hành vi được ghi nhận, không phải mất dòng im
+     lặng.
+Ảnh hưởng: A (etl/extract.py), B (etl/transform.py); thêm etl/csv_utils.py,
+  tests/test_multiline_csv.py.
+Ngày: 2026-12-01
+Trạng thái: CHỐT
+```
+
+### 5.12. D26 — Trace giới hạn lịch sử theo batch khớp gần nhất
+
+```text
+Người đề xuất: PM (bug audit item 8)
+Contract muốn đổi: CLI trace thêm `--last N`.
+Lý do: mỗi replay/acceptance tạo thêm batch; trace SV005 trả về 163 batch và
+  output text/JSON phình không kiểm soát, trong khi audit chỉ cần lịch sử gần.
+Quyết định:
+  1. `--last N` mặc định 3; N=0 nghĩa là toàn bộ lịch sử khớp; N âm bị
+     argparse từ chối (exit 2).
+  2. Chọn N batch **khớp key** gần nhất (không phải N batch mới nhất toàn cục),
+     xếp theo etl_batch.started_at, tie-breaker batch_id; dòng đích luôn kiểm
+     tra. Vì vậy key chỉ có trong lịch sử cũ vẫn tìm thấy.
+  3. Schema JSON giữ đúng 6 khóa: key, type, found, staging, rejects, target.
+  4. Không prune: staging và etl_reject vẫn nằm nguyên trong kho để audit;
+     trace chỉ giới hạn phạm vi đọc/trả về. `--last 0` khôi phục toàn bộ.
+Ảnh hưởng: C (etl/trace.py, etl/__main__.py), tests/test_trace.py; README §11.1
+  và spec §5.1 cập nhật. Stdout trace được đặt UTF-8 tại runtime để console
+  Windows cp1252 không làm hỏng tiếng Việt/JSON.
+Ngày: 2026-12-01
+Trạng thái: CHỐT
+```
+
+### 5.13. D27 — Artifact nghiệm thu bền vững, truy vết được
+
+```text
+Người đề xuất: PM (bug audit item 9)
+Contract muốn đổi: vị trí artifact của scripts/acceptance.py.
+Lý do: T03–T07 ghi artifact vào temp dir rồi bị xóa, nên batch id trong
+  acceptance-report.md không còn file nào phía sau; T11 chỉ kiểm tra >=2 dòng
+  nên không chứng minh trend chứa đúng lần chạy hiện tại.
+Quyết định:
+  1. Artifact T03–T07 (và T11 đọc chung) nằm ở
+     docs/evidence/runs/run_<batch_id>/ và được commit.
+  2. Report/reconciliation rows link tới runs/run_<batch_id>/.
+  3. T11 yêu cầu bảng dq-trend chứa đúng batch id run 1 và run 2 của lần chạy
+     hiện tại, không chỉ >=2 dòng.
+  4. Không đổi --reset; không xóa dữ liệu DB.
+Ảnh hưởng: C (scripts/acceptance.py), tests/test_acceptance_dryrun.py; evidence
+  docs/evidence/acceptance-report.md, report-tables.md, runs/**.
 Ngày: 2026-12-01
 Trạng thái: CHỐT
 ```

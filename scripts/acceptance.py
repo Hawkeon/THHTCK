@@ -15,9 +15,10 @@ Exit code is 0 only when every mandatory row (T01-T09, plus T10-T12 when the
 corresponding stream A/B feature is present in the checkout) is PASS. SKIP
 rows are listed separately and do not count as PASS.
 
-T03-T07 use per-run artifacts under a temporary directory, so concurrent
-workers cannot confuse batch attribution: the batch id is the ``run_<uuid>``
-directory name created by that subprocess.
+T03-T07 use per-run artifacts under ``docs/evidence/runs/`` so every batch id
+cited by the report keeps files behind it after the harness exits. The batch
+id is the ``run_<uuid>`` directory name created by that subprocess. T11 uses
+the same directory and must see the current run 1 and run 2 batch ids.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from etl.config import load_settings  # noqa: E402  (path setup above)
 from etl.db import target_connection  # noqa: E402
 
 EVIDENCE_DIR = PROJECT_ROOT / "docs" / "evidence"
+RUNS_DIR = EVIDENCE_DIR / "runs"
 REPORT_PATH = EVIDENCE_DIR / "acceptance-report.md"
 TABLES_PATH = EVIDENCE_DIR / "report-tables.md"
 DRIFT_TEST = PROJECT_ROOT / "tests" / "test_schema_drift.py"
@@ -67,7 +69,11 @@ PLAN: tuple[tuple[str, str, str], ...] = (
     ("T08", "trace --ma-sv SV005", "python -m etl trace --ma-sv SV005"),
     ("T09", "trace --ma-giao-dich GD000005", "python -m etl trace --ma-giao-dich GD000005"),
     ("T10", "Run 1 dq_report has 5 dimensions + details", "read artifacts dq_report.json"),
-    ("T11", "dq-trend --last 5 prints >=2 rows", "python -m etl dq-trend --last 5"),
+    (
+        "T11",
+        "dq-trend --last 5 lists current run 1 + run 2 batch ids",
+        "python -m etl dq-trend --last 5",
+    ),
     ("T12", "Schema drift tests pass", "python -m pytest tests/test_schema_drift.py"),
 )
 
@@ -294,6 +300,19 @@ def _reconciliation(
     }
 
 
+def _run_link(batch_id: str) -> str:
+    """Relative markdown link from the evidence report to one run directory."""
+    return f"runs/run_{batch_id}/"
+
+
+def _trend_covers_batches(
+    text: str, batch_ids: tuple[str | None, ...]
+) -> bool:
+    """True when the trend table mentions every current batch id we expect."""
+    expected = [batch_id for batch_id in batch_ids if batch_id]
+    return bool(expected) and all(batch_id in text for batch_id in expected)
+
+
 def _reconciliation_lines(
     rec: dict[str, Any] | None, *, label: str
 ) -> list[str]:
@@ -302,11 +321,13 @@ def _reconciliation_lines(
             f"{label}: no artifact reconciliation (run batch or artifacts missing).",
             "",
         ]
+    link = _run_link(rec["batch_id"])
     return [
-        f"{label} batch `{rec['batch_id']}`:",
+        f"{label} batch `{rec['batch_id']}` ([artifact files]({link})):",
         "",
         "| Check | Value |",
         "|---|---|",
+        f"| Artifact directory | [`{link}`]({link}) |",
         f"| `etl_batch.rejected` (transform + load-time stale) | {rec['batch_rejected']} |",
         f"| transform rejects (`counts.json`, stage-scoped) | {_fmt(rec['transform_rejects'])} |",
         f"| `etl_reject` rows for the batch | {rec['reject_total']} "
@@ -405,9 +426,11 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
         _run(["docker", "compose", "up", "-d", "--wait"])
 
     settings = load_settings(source_config)
-    tmp_dir = Path(tempfile.mkdtemp(prefix="etl_acceptance_"))
-    artifacts_dir = tmp_dir / "artifacts"
+    # Persistent evidence: every run directory the report cites stays in git.
+    artifacts_dir = RUNS_DIR
     artifacts_dir.mkdir(parents=True, exist_ok=True)
+    # The generated config is disposable; only the artifacts are evidence.
+    tmp_dir = Path(tempfile.mkdtemp(prefix="etl_acceptance_"))
     temp_config = _write_temp_config(source_config, artifacts_dir, tmp_dir)
 
     results: list[Result] = []
@@ -558,7 +581,7 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
         results.append(
             Result(
                 "T11",
-                "dq-trend --last 5 prints >=2 rows",
+                "dq-trend --last 5 lists current run 1 + run 2 batch ids",
                 "SKIP",
                 "stream B (etl.dq.render_dq_trend) not merged in this branch",
                 "python -m etl dq-trend --last 5",
@@ -579,13 +602,22 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
             ]
         )
         rows = _markdown_rows(trend.stdout)
-        ok = trend.returncode == 0 and rows >= 2
+        current_batches = (
+            dir1.name.removeprefix("run_") if dir1 else None,
+            dir2.name.removeprefix("run_") if dir2 else None,
+        )
+        covers_current = _trend_covers_batches(trend.stdout, current_batches)
+        ok = trend.returncode == 0 and rows >= 2 and covers_current
         results.append(
             Result(
                 "T11",
-                "dq-trend --last 5 prints >=2 rows",
+                "dq-trend --last 5 lists current run 1 + run 2 batch ids",
                 "PASS" if ok else "FAIL",
-                f"exit={trend.returncode} table_rows={rows}",
+                f"exit={trend.returncode} table_rows={rows} "
+                f"run1={current_batches[0] or 'none'} "
+                f"present={'yes' if current_batches[0] and current_batches[0] in trend.stdout else 'no'}; "
+                f"run2={current_batches[1] or 'none'} "
+                f"present={'yes' if current_batches[1] and current_batches[1] in trend.stdout else 'no'}",
                 "python -m etl dq-trend --last 5",
             )
         )
@@ -629,7 +661,6 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
         run2=batch2,
         run1_dir=dir1,
         dq1=dq1,
-        artifacts_dir=artifacts_dir,
         exit_code=exit_code,
         recon1=recon1,
         recon2=recon2,
@@ -646,7 +677,6 @@ def _write_reports(
     run2: dict[str, Any] | None,
     run1_dir: Path | None,
     dq1: dict[str, Any] | None,
-    artifacts_dir: Path,
     exit_code: int,
     recon1: dict[str, Any] | None,
     recon2: dict[str, Any] | None,
@@ -665,7 +695,9 @@ def _write_reports(
         f"fact_thanh_toan={pre['fact_thanh_toan']}, "
         f"stg_sinh_vien={pre['stg_sinh_vien']}, "
         f"stg_thanh_toan={pre['stg_thanh_toan']}, etl_reject={pre['etl_reject']}",
-        f"- Run artifacts (temporary, this harness invocation): `{artifacts_dir}`",
+        "- Run artifacts (persistent, committed): "
+        "[`docs/evidence/runs/`](runs/) — each batch id in this report "
+        "links to its own `runs/run_<batch_id>/` directory.",
         f"- Summary: {counts['PASS']} PASS, {counts['FAIL']} FAIL, {counts['SKIP']} SKIP",
         "",
         "Exit code 0 means every mandatory row passed; SKIP rows are not counted as PASS.",

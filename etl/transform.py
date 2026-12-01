@@ -6,7 +6,6 @@ records plus reject/superseded records. Does not write dim/fact.
 
 from __future__ import annotations
 
-import csv
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,6 +14,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from .config import Settings, get_settings
+from .csv_utils import CsvRecord, parse_record
 from .db import target_connection
 from .errors import RuleError, TransformError
 from .extract import STUDENT_HEADER
@@ -100,19 +100,29 @@ def _find_missing(row: dict[str, Any], required: Sequence[tuple[str, str]]) -> l
     return [field for field, column in required if _is_blank(row.get(column))]
 
 
-def _csv_cell_count(raw_line: Any) -> int | None:
-    """Count the cells in a staging ``raw_line``; ``None`` when unparseable.
+def _csv_record(raw_line: Any) -> CsvRecord | None:
+    """Parse a staging ``raw_line`` as one logical CSV record.
 
-    Extract pads short rows and stores the source line verbatim, so re-parsing
-    the raw line is the only way to detect a row with *more* cells than the
-    header (``dict(zip(...))`` silently dropped those extras upstream).
+    Shared with extract (``etl.csv_utils``) so both layers agree on quoted
+    commas, embedded newlines, padding and strict parse failures. ``None`` means
+    there is no raw line to inspect.
     """
     if not isinstance(raw_line, str) or not raw_line.strip():
         return None
-    try:
-        return len(next(csv.reader([raw_line]), []))
-    except csv.Error:
-        return None
+    return parse_record(raw_line)
+
+
+def _csv_cell_count(raw_line: Any) -> int | None:
+    """Count the cells in a staging ``raw_line``; ``None`` when unparseable.
+
+    Extract pads short rows and stores the complete logical record verbatim,
+    so re-parsing the raw line is the only way to detect a row with *more*
+    cells than the header (``dict(zip(...))`` silently dropped those extras
+    upstream). A malformed record has no reliable count and returns ``None``;
+    callers check ``_csv_record(...).is_malformed`` first.
+    """
+    record = _csv_record(raw_line)
+    return None if record is None else record.cell_count
 
 
 def _csv_row_reject(
@@ -128,6 +138,24 @@ def _csv_row_reject(
         reason=(
             f"CSV row has {got} cells but header defines {expected} "
             f"column(s); extra cells would be silently truncated"
+        )[:255],
+        disposition="REJECTED",
+        row_no=row_no,
+    )
+
+
+def _csv_parse_reject(
+    raw: dict[str, Any],
+    row_no: int,
+    error: str,
+) -> RejectRecord:
+    return RejectRecord(
+        source=CSV_SOURCE,
+        raw=raw,
+        rule_code=INVALID_CSV_ROW_CODE,
+        reason=(
+            "CSV row is not parseable as one strict record: "
+            f"{error}; raw text preserved for audit"
         )[:255],
         disposition="REJECTED",
         row_no=row_no,
@@ -357,8 +385,17 @@ def transform_students(
         raw = dict(row)
         row_no = int(row.get("row_no") or 0)
 
-        # Before any business validation: an unquoted comma shifts the whole
-        # row, so a cell-count mismatch must be rejected, never truncated.
+        # Before any business validation: a malformed logical record or a
+        # cell-count mismatch must be rejected, never truncated into a
+        # confusing MISSING_REQUIRED_FIELD. Extract stores the whole logical
+        # record (embedded newlines included), so this re-parse sees the same
+        # cells extract did.
+        csv_record = _csv_record(row.get("raw_line"))
+        if csv_record is not None and csv_record.is_malformed:
+            rejects.append(
+                _csv_parse_reject(raw, row_no, csv_record.error or "unknown error")
+            )
+            continue
         cell_count = _csv_cell_count(row.get("raw_line"))
         if cell_count is not None and cell_count > len(STUDENT_HEADER):
             rejects.append(

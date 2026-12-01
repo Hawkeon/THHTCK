@@ -21,6 +21,8 @@ data/landing/
 
 # Logs
 *.log
+# Acceptance evidence keeps the per-run logs next to the batch ids it cites.
+!docs/evidence/runs/**/*.log
 
 # OS / editor
 .DS_Store

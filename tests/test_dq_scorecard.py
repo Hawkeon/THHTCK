@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 
-from etl.dq import build_dq_report
+from etl.dq import build_dq_report, render_dq_trend
 from etl.models import (
     LoadStats,
     PaymentCanonical,
@@ -143,3 +144,112 @@ def test_existing_keys_unchanged():
         "load",
     ):
         assert key in report
+
+
+# --- Task B2: dq-trend renderer -------------------------------------------------
+
+
+def _write_report(root, name, dimensions, mtime=None):
+    report_dir = root / name
+    report_dir.mkdir()
+    (report_dir / "dq_report.json").write_text(
+        json.dumps({"dimensions": dimensions}), encoding="utf-8"
+    )
+    if mtime is not None:
+        os.utime(report_dir, (mtime, mtime))
+    return report_dir
+
+
+def test_render_dq_trend_lists_runs_in_mtime_order(tmp_path):
+    _write_report(
+        tmp_path,
+        "run_a",
+        {
+            "completeness": 0.9,
+            "validity": 0.8,
+            "uniqueness": 1.0,
+            "consistency": 1.0,
+            "timeliness": 1.0,
+        },
+        mtime=1_000,
+    )
+    _write_report(
+        tmp_path,
+        "run_b",
+        {
+            "completeness": 0.7,
+            "validity": 0.6,
+            "uniqueness": 0.5,
+            "consistency": 0.4,
+            "timeliness": 0.3,
+        },
+        mtime=2_000,
+    )
+
+    text = render_dq_trend(tmp_path)
+
+    assert text.splitlines()[0] == (
+        "| batch | completeness | validity | uniqueness | consistency | timeliness |"
+    )
+    assert "| a | 0.9 | 0.8 | 1.0 | 1.0 | 1.0 |" in text
+    assert "| b | 0.7 | 0.6 | 0.5 | 0.4 | 0.3 |" in text
+    assert text.index("| a |") < text.index("| b |")
+
+
+def test_render_dq_trend_last_keeps_newest(tmp_path):
+    _write_report(tmp_path, "run_a", {"completeness": 0.9}, mtime=1_000)
+    _write_report(tmp_path, "run_b", {"completeness": 0.7}, mtime=2_000)
+
+    text = render_dq_trend(tmp_path, last=1)
+
+    assert "| b |" in text
+    assert "| a |" not in text
+
+
+def test_render_dq_trend_none_values_use_dash(tmp_path):
+    _write_report(
+        tmp_path,
+        "run_a",
+        {
+            "completeness": None,
+            "validity": None,
+            "uniqueness": None,
+            "consistency": None,
+            "timeliness": None,
+        },
+        mtime=1_000,
+    )
+
+    text = render_dq_trend(tmp_path)
+
+    assert "| a | — | — | — | — | — |" in text
+
+
+def test_render_dq_trend_skips_corrupt_and_missing_dimensions(tmp_path):
+    _write_report(tmp_path, "run_a", {"completeness": 0.9}, mtime=1_000)
+    corrupt_dir = tmp_path / "run_b"
+    corrupt_dir.mkdir()
+    (corrupt_dir / "dq_report.json").write_text("{not json", encoding="utf-8")
+    os.utime(corrupt_dir, (2_000, 2_000))
+    no_dimensions_dir = tmp_path / "run_c"
+    no_dimensions_dir.mkdir()
+    (no_dimensions_dir / "dq_report.json").write_text(
+        json.dumps({"students": {}}), encoding="utf-8"
+    )
+    os.utime(no_dimensions_dir, (3_000, 3_000))
+
+    text = render_dq_trend(tmp_path)
+
+    assert "| a |" in text
+    assert "| b |" not in text
+    assert "| c |" not in text
+
+
+def test_render_dq_trend_missing_dir(tmp_path):
+    missing = tmp_path / "missing"
+
+    assert render_dq_trend(missing) == f"No dq_report.json found under {missing}"
+
+
+def test_render_dq_trend_empty_dir(tmp_path):
+    assert render_dq_trend(tmp_path) == f"No dq_report.json found under {tmp_path}"

@@ -29,6 +29,7 @@ _DIMENSION_NAMES = (
     "consistency",
     "timeliness",
 )
+_EMPTY_DIMENSION = "—"
 
 
 def _config_path() -> Path:
@@ -278,3 +279,80 @@ def build_dq_report(
         "thresholds": thresholds,
         "flags": _flags(dimensions, thresholds),
     }
+
+
+def _format_dimension(value: float | None) -> str:
+    return _EMPTY_DIMENSION if value is None else str(value)
+
+
+def render_dq_trend(reports_dir: Path, last: int | None = None) -> str:
+    """Render a markdown DQ table across ``run_*/dq_report.json`` artifacts.
+
+    Directories are ordered by their mtime ascending (oldest first); ``last``
+    keeps only the newest N runs. The batch column is the directory name with
+    the ``run_`` prefix stripped. ``None`` dimensions render as ``—``.
+    Corrupt reports or reports without a ``dimensions`` mapping are skipped.
+    """
+    reports_dir = Path(reports_dir)
+    candidates: list[tuple[float, Path]] = []
+    for path in reports_dir.glob("run_*/dq_report.json"):
+        try:
+            mtime = path.parent.stat().st_mtime
+        except OSError:
+            continue
+        candidates.append((mtime, path))
+    candidates.sort(key=lambda item: (item[0], str(item[1])))
+
+    if last is not None:
+        candidates = candidates[-last:] if last > 0 else []
+
+    rows: list[list[str]] = []
+    for _, path in candidates:
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(report, Mapping):
+            continue
+        dimensions = report.get("dimensions")
+        if not isinstance(dimensions, Mapping):
+            continue
+        batch = path.parent.name.removeprefix("run_")
+        rows.append(
+            [batch, *(_format_dimension(dimensions.get(name)) for name in _DIMENSION_NAMES)]
+        )
+
+    if not rows:
+        return f"No dq_report.json found under {reports_dir}"
+
+    header = ["batch", *_DIMENSION_NAMES]
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "|" + "|".join(["---"] * len(header)) + "|",
+    ]
+    lines.extend("| " + " | ".join(row) + " |" for row in rows)
+    return "\n".join(lines)
+
+
+def rejects_to_rows(rejects: list[RejectRecord]) -> list[dict]:
+    """Flatten RejectRecord objects for CSV export (rejects.csv).
+
+    ``raw`` is serialized as JSON text because csv.DictWriter can only write
+    scalars. Key order is fixed so the CSV header is stable across runs.
+    """
+    return [
+        {
+            "source": reject.source,
+            "row_no": reject.row_no,
+            "rule_code": reject.rule_code,
+            "reason": reject.reason,
+            "disposition": reject.disposition,
+            "raw": json.dumps(
+                reject.raw,
+                ensure_ascii=False,
+                sort_keys=True,
+                default=str,
+            ),
+        }
+        for reject in rejects
+    ]

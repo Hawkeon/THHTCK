@@ -353,3 +353,54 @@ Get-Content artifacts\run_<batch_id>\counts.json
 - Mỗi PR phải có test hoặc bằng chứng chạy thật.
 - Review DDL kho đích: `docs/ddl-review.md`.
 - Bằng chứng kiểm thử end-to-end T01–T12: `docs/test-evidence.md`.
+
+---
+
+## 11. Auditable ETL (phase 2)
+
+Lớp audit bổ sung trên pipeline hiện có: trace nguồn gốc bản ghi, chaos flags để
+chứng minh rollback, và harness sinh bằng chứng nghiệm thu. Tất cả đều thuần
+thêm vào — chạy `python -m etl run` không kèm flag vẫn hành xử như trước.
+Quyết định kiến trúc: `docs/decision-log.md` D17–D20; sơ đồ: `docs/architecture.md`.
+
+### 11.1. `python -m etl trace` — truy vết một bản ghi (chỉ đọc)
+
+```bash
+python -m etl trace --ma-sv SV005
+python -m etl trace --ma-giao-dich GD000005 --json
+```
+
+In timeline của một khóa qua staging, `etl_reject` và bảng đích, kèm batch
+(`status`, `run_mode`, thời điểm). Key được chuẩn hóa bằng `etl/rules.py`, nên
+`sv-5` cũng tìm ra `SV005`. Trace chỉ chạy SELECT trên `edu_dw` — test
+`tests/test_trace.py` so `COUNT(*)` của 5 bảng trước/sau để chứng minh.
+Exit code: `0` tìm thấy, `1` không tìm thấy hoặc key sai định dạng.
+
+### 11.2. `python -m etl run --chaos` — kịch bản lỗi tất định
+
+```bash
+python -m etl run --chaos target_down
+python -m etl run --chaos bad_header
+```
+
+Bốn mode: `target_down`, `source_down`, `bad_header`, `mid_load`. Mỗi mode chèn
+đúng một lỗi trong nhánh `if chaos`, ghi scenario vào `etl.log` và
+`artifacts/run_<batch>/counts.json`, batch kết thúc `FAILED`, và (với
+`target_down`/`mid_load`) `dim_sinh_vien`/`fact_thanh_toan` không đổi.
+Exit code: `1` (batch FAILED) — đây là hành vi mong đợi, không phải sự cố.
+Chi tiết giả định (dùng chung host/port): `docs/decision-log.md` D19.
+
+### 11.3. `python scripts/acceptance.py` — sinh bằng chứng nghiệm thu
+
+```bash
+python scripts/acceptance.py --dry-run   # in kế hoạch, không chạm DB/file
+python scripts/acceptance.py             # chạy thật, ghi docs/evidence/*.md
+python scripts/acceptance.py --reset     # CHỈ chủ dự án: xoá volume MySQL
+```
+
+Chạy pytest, run 1, run 2, ba kịch bản chaos, trace T08/T09, DQ T10/T11 và
+drift T12; mọi kết quả đọc từ exit code / DB / artifact JSON, không đoán log.
+Ghi `docs/evidence/acceptance-report.md` và `docs/evidence/report-tables.md`.
+Exit code: `0` chỉ khi mọi dòng bắt buộc PASS; dòng SKIP (stream chưa merge)
+được liệt kê riêng và không tính PASS. `--reset` phá volume dùng chung — không
+chạy khi còn worker khác.

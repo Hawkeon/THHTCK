@@ -1,0 +1,54 @@
+{
+  "students": {
+    "input": 14,
+    "valid": 6,
+    "rejected": 8,
+    "duplicate_count": 2,
+    "null_rates": {
+      "email": 0.3333,
+      "lop": 0.1667,
+      "khoa": 0.0
+    }
+  },
+  "payments": {
+    "input": 14,
+    "valid": 4,
+    "rejected": 10,
+    "duplicate_count": 1,
+    "null_rates": {
+      "source_updated_at": 0.0
+    }
+  },
+  "reconciliation": {
+    "students_ok": true,
+    "payments_ok": true
+  },
+  "reject_by_code": {
+    "DUPLICATE": 3,
+    "FUTURE_DATE": 2,
+    "INVALID_AMOUNT": 2,
+    "INVALID_DATE": 2,
+    "INVALID_PAYMENT_ID": 1,
+    "INVALID_SEMESTER": 1,
+    "INVALID_STATUS": 1,
+    "INVALID_STUDENT_ID": 1,
+    "INVALID_VALUE": 1,
+    "MISSING_REQUIRED_FIELD": 3,
+    "ORPHAN_STUDENT": 1
+  },
+  "warnings": {
+    "INVALID_EMAIL": 1
+  },
+  "load": {
+    "students": {
+      "inserted": 0,
+      "updated": 0,
+      "skipped": 0
+    },
+    "payments": {
+      "inserted": 0,
+      "updated": 0,
+      "skipped": 0
+    }
+  }
+}

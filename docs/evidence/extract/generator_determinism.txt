@@ -1,0 +1,11 @@
+$ sha256sum data/raw/sinh_vien.csv sql/source/02_seed.sql   # before
+1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 *data/raw/sinh_vien.csv
+e8918748d87c73e2d8c737dc07f4fbb7bfcd03c4a877a50aef9826e56a8c8896 *sql/source/02_seed.sql
+
+$ python scripts/gen_mock_data.py
+Wrote 60 student rows -> C:\Users\Admin\orca\workspaces\baicuoiky\a-extract\data\raw\sinh_vien.csv
+Wrote 60 payment rows -> C:\Users\Admin\orca\workspaces\baicuoiky\a-extract\sql\source\02_seed.sql
+
+$ sha256sum data/raw/sinh_vien.csv sql/source/02_seed.sql   # after
+1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 *data/raw/sinh_vien.csv
+e8918748d87c73e2d8c737dc07f4fbb7bfcd03c4a877a50aef9826e56a8c8896 *sql/source/02_seed.sql

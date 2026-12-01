@@ -15,3 +15,18 @@ rules:
 
 batch:
   mode: full
+
+source:
+  expected_columns:
+    - id
+    - ma_giao_dich
+    - ma_sinh_vien
+    - so_tien
+    - ngay_thanh_toan
+    - hoc_ky
+    - trang_thai
+    - updated_at
+
+dq:
+  warn_below: 0.90
+  fail_below: 0.75

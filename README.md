@@ -6,7 +6,20 @@ Dự án nhỏ minh họa quy trình **ETL** từ hai nguồn độc lập:
 - **Finance:** MySQL `payment_db.thanh_toan`.
 - **Đích:** MySQL `edu_dw` với `dim_sinh_vien`, `fact_thanh_toan` và các bảng audit.
 
-> **Trạng thái hiện tại:** nền (foundation) đã dựng xong. Các module `extract`, `transform`, `dq`, `load`, `pipeline` đang là stub có chữ ký hàm và `NotImplementedError`, chờ A/B/C triển khai theo phiếu giao việc.
+> **Trạng thái hiện tại (nhánh `feat/C-e2e`, sau khi merge A + B vào `dev`):** toàn bộ pipeline chạy end-to-end thật trên MySQL — extract (A), transform/DQ (B), load/batch/pipeline/CLI (C). Bằng chứng chạy thật: [`docs/test-evidence.md`](docs/test-evidence.md).
+
+### Trạng thái module
+
+| Module | Chủ sở hữu | Trạng thái |
+|---|---|---|
+| `etl/extract.py` | A | Xong — CSV + MySQL → landing + staging |
+| `etl/rules.py`, `etl/transform.py`, `etl/dq.py` | B | Xong — normalize, validate, dedup, DQ report |
+| `etl/load.py` | C | Xong (C02) — insert/skip/update SCD1, reject, orphan |
+| `etl/batch.py` | C | Xong (C03) — vòng đời `RUNNING → SUCCESS/FAILED` |
+| `etl/pipeline.py` | C | Xong (C04) — 10 bước, transaction/rollback, artifacts |
+| `etl/__main__.py` | C | Xong (C05) — `run`, `--dry-run`, `--config`, exit 0/1 |
+| `tests/test_load.py`, `tests/test_batch.py` | C | Xong (C06) — cần MySQL |
+| `tests/test_idempotency.py`, `tests/test_failure.py` | C | Xong (C07/C08) — chạy thật, đánh dấu `-m integration` |
 
 ---
 
@@ -111,7 +124,11 @@ python -m etl --help
 python -m etl run --dry-run
 ```
 
-Hiện tại `run` sẽ báo `Not implemented yet` cho đến khi C hoàn thiện pipeline.
+`run --dry-run` extract + transform + ghi reject nhưng không load dim/fact;
+`run` chạy đầy đủ và trả exit code `0`. Với bộ seed hiện tại (60 SV + 60 GD,
+trong đó có dòng bẩn cố ý), kết quả thật là 51 SV + 47 GD hợp lệ, 22 reject;
+lần chạy đầu nạp 98 dòng, lần 2 `inserted=0`. Số liệu chi tiết:
+[`docs/test-evidence.md`](docs/test-evidence.md).
 
 ---
 
@@ -123,9 +140,12 @@ Hiện tại `run` sẽ báo `Not implemented yet` cho đến khi C hoàn thiệ
 | `docker compose down` | Tắt MySQL, giữ dữ liệu |
 | `docker compose down -v` | Xóa volume, reset sạch dữ liệu |
 | `docker compose logs -f mysql` | Xem log MySQL |
-| `python -m etl run` | Chạy ETL đầy đủ (sau khi C xong) |
-| `python -m etl run --dry-run` | Chỉ extract + transform, không load |
-| `pytest -q` | Chạy toàn bộ test |
+| `python -m etl run` | Chạy ETL đầy đủ (sau khi merge A + B) |
+| `python -m etl run --dry-run` | Extract + transform + ghi reject, không load dim/fact |
+| `python -m etl run --config config/etl.yaml` | Chỉ định file cấu hình |
+| `pytest -q -m "not integration"` | Test nhanh (foundation + load + batch) |
+| `pytest -q -m integration` | Test end-to-end C07/C08 trên MySQL thật |
+| `pytest -q` | Toàn bộ test |
 | `pytest tests/test_rules.py -q` | Chạy test của B |
 
 > **Không dùng `down -v` giữa hai lần chạy chứng minh idempotency.** Chỉ dùng khi cần reset demo từ đầu.
@@ -251,6 +271,26 @@ docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; SHOW TABLES
 docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; DESCRIBE etl_reject;"
 ```
 
+### 7.6. Pipeline trả exit code 1
+
+Kiểm tra batch gần nhất và artifact của lần chạy:
+
+```powershell
+docker compose exec mysql mysql -uetl -petl_password -e "SELECT batch_id, run_mode, status, error_message FROM edu_dw.etl_batch ORDER BY started_at DESC LIMIT 5;"
+docker compose exec mysql mysql -uetl -petl_password -e "SELECT COUNT(*) FROM edu_dw.etl_reject WHERE batch_id = '<batch_id>';"
+```
+
+Mỗi lần chạy để lại `artifacts/run_<batch_id>/etl.log` (kể cả khi FAILED). Lỗi
+thường gặp: MySQL chưa lên (`DB_UNAVAILABLE`), CSV sai header/encoding
+(`INVALID_HEADER`/`INVALID_ENCODING`), hoặc A/B còn stub trên nhánh chưa merge.
+
+### 7.7. Test integration đỏ
+
+`tests/test_idempotency.py` và `tests/test_failure.py` cần MySQL đang chạy
+(`etl_mysql` tại `127.0.0.1:3306`). Nếu MySQL tắt, fixture `database` sẽ
+`skip`; nếu DB lên nhưng schema thiếu, test fail với lỗi kết nối rõ ràng.
+Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB.
+
 ---
 
 ## 8. Quy ước dữ liệu
@@ -265,10 +305,102 @@ docker compose exec mysql mysql -uetl -petl_password -e "USE edu_dw; DESCRIBE et
 
 ---
 
-## 9. Ghi chú cho nhóm
+## 9. Demo nhanh và artifacts
+
+### 9.1. Script demo
+
+```powershell
+# Chạy demo: bật MySQL (nếu cần) rồi chạy pipeline
+.\scripts\run_demo.ps1
+
+# Chạy 2 lần liên tiếp để chứng minh idempotency (lần 2 inserted = 0)
+.\scripts\run_demo.ps1 -RunTwice
+
+# Reset sạch dữ liệu demo (xóa volume MySQL) rồi bật lại
+.\scripts\reset_demo.ps1            # hỏi xác nhận
+.\scripts\reset_demo.ps1 -Force     # không hỏi, dùng cho CI/demo tự động
+```
+
+`reset_demo.ps1` xóa toàn bộ dữ liệu trong volume MySQL. Không dùng giữa hai
+lần chạy dùng để chứng minh idempotency.
+
+### 9.2. Artifacts mỗi lần chạy
+
+```text
+artifacts/run_<batch_id>/
+├── etl.log          # log của pipeline, có batch_id trên mọi dòng
+├── landing/         # A ghi: students.csv, payments.jsonl
+├── dq_report.json   # B trả dict, C ghi
+├── rejects.csv      # B trả rows, C ghi
+└── counts.json      # input/valid/rejected + inserted/updated/skipped
+```
+
+Kiểm tra nhanh sau khi chạy:
+
+```powershell
+Get-ChildItem artifacts | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+Get-Content artifacts\run_<batch_id>\counts.json
+```
+
+---
+
+## 10. Ghi chú cho nhóm
 
 - Không sửa `etl/models.py`, `sql/warehouse/01_schema.sql`, `etl/config.py`, `etl/db.py` mà không báo nhóm.
 - Không truncate bảng để chứng minh idempotency.
 - Không commit `.env`.
 - Mọi bản ghi bị loại phải vào `etl_reject`.
 - Mỗi PR phải có test hoặc bằng chứng chạy thật.
+- Review DDL kho đích: `docs/ddl-review.md`.
+- Bằng chứng kiểm thử end-to-end T01–T12: `docs/test-evidence.md`.
+
+---
+
+## 11. Auditable ETL (phase 2)
+
+Lớp audit bổ sung trên pipeline hiện có: trace nguồn gốc bản ghi, chaos flags để
+chứng minh rollback, và harness sinh bằng chứng nghiệm thu. Tất cả đều thuần
+thêm vào — chạy `python -m etl run` không kèm flag vẫn hành xử như trước.
+Quyết định kiến trúc: `docs/decision-log.md` D17–D20; sơ đồ: `docs/architecture.md`.
+
+### 11.1. `python -m etl trace` — truy vết một bản ghi (chỉ đọc)
+
+```bash
+python -m etl trace --ma-sv SV005
+python -m etl trace --ma-giao-dich GD000005 --json
+```
+
+In timeline của một khóa qua staging, `etl_reject` và bảng đích, kèm batch
+(`status`, `run_mode`, thời điểm). Key được chuẩn hóa bằng `etl/rules.py`, nên
+`sv-5` cũng tìm ra `SV005`. Trace chỉ chạy SELECT trên `edu_dw` — test
+`tests/test_trace.py` so `COUNT(*)` của 5 bảng trước/sau để chứng minh.
+Exit code: `0` tìm thấy, `1` không tìm thấy hoặc key sai định dạng.
+
+### 11.2. `python -m etl run --chaos` — kịch bản lỗi tất định
+
+```bash
+python -m etl run --chaos target_down
+python -m etl run --chaos bad_header
+```
+
+Bốn mode: `target_down`, `source_down`, `bad_header`, `mid_load`. Mỗi mode chèn
+đúng một lỗi trong nhánh `if chaos`, ghi scenario vào `etl.log` và
+`artifacts/run_<batch>/counts.json`, batch kết thúc `FAILED`, và (với
+`target_down`/`mid_load`) `dim_sinh_vien`/`fact_thanh_toan` không đổi.
+Exit code: `1` (batch FAILED) — đây là hành vi mong đợi, không phải sự cố.
+Chi tiết giả định (dùng chung host/port): `docs/decision-log.md` D19.
+
+### 11.3. `python scripts/acceptance.py` — sinh bằng chứng nghiệm thu
+
+```bash
+python scripts/acceptance.py --dry-run   # in kế hoạch, không chạm DB/file
+python scripts/acceptance.py             # chạy thật, ghi docs/evidence/*.md
+python scripts/acceptance.py --reset     # CHỈ chủ dự án: xoá volume MySQL
+```
+
+Chạy pytest, run 1, run 2, ba kịch bản chaos, trace T08/T09, DQ T10/T11 và
+drift T12; mọi kết quả đọc từ exit code / DB / artifact JSON, không đoán log.
+Ghi `docs/evidence/acceptance-report.md` và `docs/evidence/report-tables.md`.
+Exit code: `0` chỉ khi mọi dòng bắt buộc PASS; dòng SKIP (stream chưa merge)
+được liệt kê riêng và không tính PASS. `--reset` phá volume dùng chung — không
+chạy khi còn worker khác.

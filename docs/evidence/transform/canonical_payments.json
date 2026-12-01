@@ -1,0 +1,38 @@
+[
+  {
+    "ma_giao_dich": "GD000001",
+    "ma_sv": "SV001",
+    "so_tien": 1500000,
+    "ngay_thanh_toan": "2025-01-15",
+    "hoc_ky": "2025-HK1",
+    "trang_thai": "SUCCESS",
+    "source_updated_at": "2025-01-15T09:00:00"
+  },
+  {
+    "ma_giao_dich": "GD000005",
+    "ma_sv": "SV005",
+    "so_tien": 200000,
+    "ngay_thanh_toan": "2025-01-15",
+    "hoc_ky": "2025-HK1",
+    "trang_thai": "SUCCESS",
+    "source_updated_at": "2025-03-01T09:00:00"
+  },
+  {
+    "ma_giao_dich": "GD000012",
+    "ma_sv": "SV002",
+    "so_tien": 2000000,
+    "ngay_thanh_toan": "2025-02-01",
+    "hoc_ky": "2025-HK2",
+    "trang_thai": "PENDING",
+    "source_updated_at": "2025-02-01T10:00:00"
+  },
+  {
+    "ma_giao_dich": "GD000015",
+    "ma_sv": "SV014",
+    "so_tien": 750000,
+    "ngay_thanh_toan": "2025-01-15",
+    "hoc_ky": "2025-HK1",
+    "trang_thai": "FAILED",
+    "source_updated_at": "2025-02-01T00:00:00"
+  }
+]

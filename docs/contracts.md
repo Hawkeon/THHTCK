@@ -290,6 +290,7 @@ create_batch(RUNNING)  [commit ngay]
 | `STALE_RECORD` | Skipped | Bản mới cũ hơn bản đích | Không ghi đè |
 | `ORPHAN_STUDENT` | Reject | Payment không có student | Loại dòng |
 | `INVALID_HEADER` | Fatal | Thiếu/sai cột CSV | Dừng batch |
+| `INVALID_SCHEMA` | Fatal | Schema bảng nguồn lệch danh sách cột kỳ vọng (`source.expected_columns`) | Dừng batch |
 | `INVALID_ENCODING` | Fatal | Không đọc được file | Dừng batch |
 | `DB_UNAVAILABLE` | Fatal | Không kết nối DB | Dừng batch |
 | `UNKNOWN_ERROR` | Fatal | Lỗi không xác định | Dừng batch, log stacktrace |

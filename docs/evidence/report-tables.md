@@ -1,6 +1,6 @@
 # Report tables — Auditable ETL (phase 2 C)
 
-Generated 2026-12-01 13:50:50. Every number below comes from the recorded run.
+Generated 2026-12-01 16:02:16. Every number below comes from the recorded run.
 
 ## Test matrix (T01-T12)
 
@@ -15,21 +15,40 @@ Generated 2026-12-01 13:50:50. Every number below comes from the recorded run.
 | T07 | Chaos mid_load fails cleanly | PASS |
 | T08 | trace --ma-sv SV005 | PASS |
 | T09 | trace --ma-giao-dich GD000005 | PASS |
-| T10 | Run 1 dq_report has 5 dimensions + details | SKIP |
-| T11 | dq-trend --last 5 prints >=2 rows | SKIP |
-| T12 | Schema drift tests pass | SKIP |
+| T10 | Run 1 dq_report has 5 dimensions + details | PASS |
+| T11 | dq-trend --last 5 prints >=2 rows | PASS |
+| T12 | Schema drift tests pass | PASS |
 
 ## Run counts
 
 | Run | batch_id | status | inserted | updated | skipped |
 |---|---|---|---|---|---|
-| run 1 | 40a0054d-f470-4d0d-979a-8ef0fa40ea33 | SUCCESS | 0 | 0 | 98 |
-| run 2 | ca561a5b-02d2-4cc7-94d4-f652df85e401 | SUCCESS | 0 | 0 | 98 |
+| run 1 | 9b3bd50b-ef51-48e5-93f0-b094bd9b5575 | SUCCESS | 0 | 0 | 98 |
+| run 2 | ef64db98-3517-4bf4-9270-8401d6278a8a | SUCCESS | 0 | 0 | 98 |
 
 ## DQ scorecard (run 1)
 
-Pending: `dq_report.json` has no `dimensions` yet (stream B not merged in this branch).
+| dimension | value |
+|---|---|
+| completeness | 0.915 |
+| validity | 0.8167 |
+| uniqueness | 0.9667 |
+| consistency | 0.9833 |
+| timeliness | 0.9833 |
 
-## Known defect
+## Replay artifact reconciliation
 
-Load-time `STALE_RECORD` rows exist only in `etl_reject`; they are absent from `dq_report.reject_by_code` and `rejects.csv` until the follow-up fix (PM-noted) lands. See `acceptance-report.md`.
+Run 2 (replay) batch `ef64db98-3517-4bf4-9270-8401d6278a8a`:
+
+| Check | Value |
+|---|---|
+| `etl_batch.rejected` (transform + load-time stale) | 120 |
+| transform rejects (`counts.json`, stage-scoped) | 22 |
+| `etl_reject` rows for the batch | 120 (including 98 `STALE_RECORD`) |
+| `rejects.csv` data rows (header excluded) | 120 |
+| `dq_report.reject_by_code["STALE_RECORD"]` | 98 |
+| consistency / flag | 0.9833 / none |
+| batch = etl_reject = rejects.csv data rows | yes |
+| etl_reject STALE = dq STALE | yes |
+
+Load-time `STALE_RECORD` rows are written on their own autocommit connection and re-read after the load transaction commits, so `etl_batch.rejected`, `etl_reject` and `rejects.csv` include them; `counts.json` keeps stage-scoped transform counts (contracts §11).

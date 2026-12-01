@@ -10,16 +10,14 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import os
 import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pymysql
-import yaml
 
-from .config import PROJECT_ROOT, Settings, get_settings
+from .config import Settings, get_settings
 from .db import source_connection, target_connection, transaction
 from .errors import ConfigError, ExtractError
 from .logging import get_logger
@@ -192,25 +190,18 @@ def extract_students(batch_id: str, settings: Settings | None = None) -> int:
     return len(records)
 
 
-def _config_path() -> Path:
-    return Path(os.getenv("ETL_CONFIG", str(PROJECT_ROOT / "config" / "etl.yaml")))
-
-
 def _expected_source_columns(settings: Settings) -> list[str]:
-    """Read ``source.expected_columns`` from the yaml; fall back to the hardcoded list.
+    """Return ``source.expected_columns`` from the given Settings.
 
-    Assumption (spec §5.4): the yaml is the source of truth for the expected
-    source schema; when the section is missing or unreadable the columns the
-    extractor already reads (``PAYMENT_SOURCE_COLUMNS``) are used.
+    The Settings object is the only source of truth: there is no path/env
+    re-read here, so ``python -m etl run --config alt.yaml`` is honoured.
+    When the section is missing, fall back to the eight columns the extractor
+    actually sees on ``thanh_toan`` (``id`` plus the selected columns), never
+    the seven-column subset that would flag the auto-increment column as drift.
     """
-    try:
-        raw = yaml.safe_load(_config_path().read_text(encoding="utf-8")) or {}
-        columns = (raw.get("source") or {}).get("expected_columns")
-    except (OSError, yaml.YAMLError):
-        columns = None
-    if not columns:
-        return list(PAYMENT_SOURCE_COLUMNS)
-    return [str(column) for column in columns]
+    if settings.expected_source_columns:
+        return list(settings.expected_source_columns)
+    return ["id", *PAYMENT_SOURCE_COLUMNS]
 
 
 def verify_source_schema(settings: Settings | None = None) -> list[str]:

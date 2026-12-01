@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
+import yaml
 
 import etl.extract as extract_module
-from etl.config import get_settings, load_settings
+from etl.config import PROJECT_ROOT, Settings, get_settings, load_settings
 from etl.errors import ExtractError
 
 EXPECTED = [
@@ -60,6 +62,22 @@ def _patch(monkeypatch, columns):
     )
 
 
+def _alt_settings(tmp_path: Path, *, expected, dq=None) -> Settings:
+    """Write an alternate yaml and load it through the real loader."""
+    raw = yaml.safe_load(
+        (PROJECT_ROOT / "config" / "etl.yaml").read_text(encoding="utf-8")
+    )
+    if expected is None:
+        raw.pop("source", None)
+    else:
+        raw["source"] = {"expected_columns": list(expected)}
+    if dq is not None:
+        raw["dq"] = dq
+    path = tmp_path / "alt.yaml"
+    path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    return load_settings(path)
+
+
 def test_matching_schema_passes(monkeypatch):
     _patch(monkeypatch, EXPECTED)
     assert extract_module.verify_source_schema(get_settings()) == EXPECTED
@@ -90,6 +108,28 @@ def test_drift_check_runs_before_landing_and_staging(monkeypatch, tmp_path):
         extract_module.extract_payments("drift-test-batch", patched)
     # drift must raise before the landing file is written for this batch
     assert not (tmp_path / "artifacts" / "run_drift-test-batch").exists()
+
+
+def test_alt_config_expected_columns_are_honoured(monkeypatch, tmp_path):
+    alt_columns = EXPECTED + ["ghi_chu"]
+    settings = _alt_settings(tmp_path, expected=alt_columns)
+
+    # The --config Settings is the source of truth, not the default yaml.
+    assert settings.expected_source_columns == tuple(alt_columns)
+    _patch(monkeypatch, alt_columns)
+    assert extract_module.verify_source_schema(settings) == alt_columns
+
+
+def test_missing_expected_section_falls_back_to_eight_known_columns(
+    monkeypatch, tmp_path
+):
+    settings = _alt_settings(tmp_path, expected=None)
+    assert settings.expected_source_columns is None
+
+    # Fallback is ["id"] + PAYMENT_SOURCE_COLUMNS, so the real 8-column table
+    # must pass instead of a false INVALID_SCHEMA.
+    _patch(monkeypatch, EXPECTED)
+    assert extract_module.verify_source_schema(settings) == EXPECTED
 
 
 @pytest.mark.integration

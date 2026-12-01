@@ -6,6 +6,7 @@ records plus reject/superseded records. Does not write dim/fact.
 
 from __future__ import annotations
 
+import csv
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,6 +17,7 @@ from pydantic import ValidationError
 from .config import Settings, get_settings
 from .db import target_connection
 from .errors import RuleError, TransformError
+from .extract import STUDENT_HEADER
 from .logging import get_logger
 from .models import (
     PaymentCanonical,
@@ -43,6 +45,7 @@ CSV_SOURCE = "CSV"
 MYSQL_SOURCE = "MYSQL"
 DUPLICATE_CODE = "DUPLICATE"
 INVALID_EMAIL_CODE = "INVALID_EMAIL"
+INVALID_CSV_ROW_CODE = "INVALID_CSV_ROW"
 
 _STUDENT_SELECT = """
 SELECT row_no, ma_sv_raw, ho_ten_raw, ngay_sinh_raw, email_raw,
@@ -95,6 +98,40 @@ def _is_blank(value: Any) -> bool:
 
 def _find_missing(row: dict[str, Any], required: Sequence[tuple[str, str]]) -> list[str]:
     return [field for field, column in required if _is_blank(row.get(column))]
+
+
+def _csv_cell_count(raw_line: Any) -> int | None:
+    """Count the cells in a staging ``raw_line``; ``None`` when unparseable.
+
+    Extract pads short rows and stores the source line verbatim, so re-parsing
+    the raw line is the only way to detect a row with *more* cells than the
+    header (``dict(zip(...))`` silently dropped those extras upstream).
+    """
+    if not isinstance(raw_line, str) or not raw_line.strip():
+        return None
+    try:
+        return len(next(csv.reader([raw_line]), []))
+    except csv.Error:
+        return None
+
+
+def _csv_row_reject(
+    raw: dict[str, Any],
+    row_no: int,
+    got: int,
+    expected: int,
+) -> RejectRecord:
+    return RejectRecord(
+        source=CSV_SOURCE,
+        raw=raw,
+        rule_code=INVALID_CSV_ROW_CODE,
+        reason=(
+            f"CSV row has {got} cells but header defines {expected} "
+            f"column(s); extra cells would be silently truncated"
+        )[:255],
+        disposition="REJECTED",
+        row_no=row_no,
+    )
 
 
 def _rule_reject(
@@ -319,6 +356,16 @@ def transform_students(
     for row in rows:
         raw = dict(row)
         row_no = int(row.get("row_no") or 0)
+
+        # Before any business validation: an unquoted comma shifts the whole
+        # row, so a cell-count mismatch must be rejected, never truncated.
+        cell_count = _csv_cell_count(row.get("raw_line"))
+        if cell_count is not None and cell_count > len(STUDENT_HEADER):
+            rejects.append(
+                _csv_row_reject(raw, row_no, cell_count, len(STUDENT_HEADER))
+            )
+            continue
+
         try:
             student, warning = _build_student(row, settings)
         except RuleError as error:

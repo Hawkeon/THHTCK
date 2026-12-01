@@ -18,12 +18,19 @@ from .errors import ETLError, LoadError
 from .extract import extract_payments, extract_students
 from .load import (
     get_existing_student_ids,
+    get_stale_rejects,
     load_payments,
     load_rejects,
     load_students,
 )
 from .logging import configure_logging, set_batch_id
-from .models import LoadStats, PaymentCanonical, StudentCanonical, TransformResult
+from .models import (
+    LoadStats,
+    PaymentCanonical,
+    RejectRecord,
+    StudentCanonical,
+    TransformResult,
+)
 from .transform import transform_payments, transform_students
 
 # Default column order for rejects.csv; extra keys returned by B are appended.
@@ -146,8 +153,9 @@ def run(
       3. transform students (B)
       4. build known student ids and transform payments (B)
       5. load rejects on a separate autocommit connection
-      6. load dim + fact in one transaction (skipped on --dry-run)
-      7. build DQ report and artifacts
+      6. load dim + fact in one transaction (skipped on --dry-run); the load
+         writes load-time STALE_RECORD rejects on its own durable connection
+      7. read stale rejects back, build DQ report and artifacts
       8. finish batch (SUCCESS/FAILED)
 
     ``chaos`` reuses the same steps and injects one deterministic failure per
@@ -225,6 +233,7 @@ def run(
                 "(simulated outage at load boundary)"
             )
 
+        stale_rejects: list[RejectRecord] = []
         if dry_run:
             student_stats = LoadStats()
             payment_stats = LoadStats()
@@ -250,7 +259,12 @@ def run(
                         resolved,
                         connection=connection,
                     )
+            # The load wrote load-time STALE_RECORD rows on their own durable
+            # connection; read them back after commit so every artifact and the
+            # batch counter include them.
+            stale_rejects = get_stale_rejects(batch_id, resolved)
 
+        all_reject_rows = [*all_rejects, *stale_rejects]
         load_stats = {
             "students": _stats_dict(student_stats),
             "payments": _stats_dict(payment_stats),
@@ -260,19 +274,28 @@ def run(
         )
         if chaos:
             counts["chaos"] = chaos
-        dq_report = build_dq_report(student_result, payment_result, load_stats)
-        reject_rows = rejects_to_rows(all_rejects)
+        dq_report = build_dq_report(
+            student_result,
+            payment_result,
+            load_stats,
+            resolved,
+            extra_rejects=stale_rejects,
+        )
+        reject_rows = rejects_to_rows(all_reject_rows)
 
         _write_json(artifacts_dir / "dq_report.json", dq_report)
         _write_rejects_csv(artifacts_dir / "rejects.csv", reject_rows)
         _write_json(artifacts_dir / "counts.json", counts)
 
-        # Counts are written after the data transaction commits.
+        # Counts are written after the data transaction commits. ``rejected``
+        # is the full audit total: transform rejects plus load-time stale
+        # rejects, matching etl_reject and rejects.csv (counts.json keeps the
+        # stage-scoped numbers, contracts §11).
         update_batch_counts(
             batch_id,
             extracted=extracted_students + extracted_payments,
             valid=student_result.valid_count + payment_result.valid_count,
-            rejected=student_result.reject_count + payment_result.reject_count,
+            rejected=len(all_reject_rows),
             inserted=student_stats.inserted + payment_stats.inserted,
             updated=student_stats.updated + payment_stats.updated,
             skipped=student_stats.skipped + payment_stats.skipped,
@@ -280,9 +303,12 @@ def run(
         )
         finish_batch(batch_id, "SUCCESS", settings=resolved)
         logger.info(
-            "Pipeline finished: batch=%s status=SUCCESS rejects=%d students=%s payments=%s",
+            "Pipeline finished: batch=%s status=SUCCESS rejects=%d "
+            "(transform=%d stale=%d) students=%s payments=%s",
             batch_id,
+            len(all_reject_rows),
             written_rejects,
+            len(stale_rejects),
             load_stats["students"],
             load_stats["payments"],
         )

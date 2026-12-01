@@ -65,7 +65,7 @@ Thêm vào dict report (không phá cấu trúc cũ, chỉ thêm khóa mới):
 - completeness = 1 − (ô optional null / tổng ô optional) trên valid records (email/lop/khoa).
 - validity = valid / input (theo từng nguồn, gộp).
 - uniqueness = 1 − (reject DUPLICATE+SUPERSEDED / input).
-- consistency = 1 − (ORPHAN_STUDENT + STALE_RECORD / input).
+- consistency = 1 − (ORPHAN_STUDENT / input). Load `skipped` và `STALE_RECORD` là idempotency đúng, **không** tính là mất nhất quán (một replay không đổi dữ liệu phải đạt ~0.98, không bị `fail`).
 - timeliness = 1 − (bản ghi future-date/stale so với ngưỡng config / input).
 Ngưỡng cảnh báo trong `config/etl.yaml` mục `dq:` (`warn_below`, `fail_below`); vượt ngưỡng chỉ gắn cờ trong report — **không chặn load**.
 Thêm subcommand `python -m etl dq-trend [--last N]`: đọc `artifacts/run_*/dq_report.json`, in bảng markdown các chiều theo batch (cho báo cáo/slide).

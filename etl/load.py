@@ -10,6 +10,13 @@ Transaction ownership:
 - ``load_students`` / ``load_payments`` accept an optional ``connection``.
   When it is provided the caller owns the transaction: this module never
   commits, rolls back or closes that connection.
+- Load-time ``STALE_RECORD`` rejects are written at the end of each load call
+  through a separate autocommit connection (same pattern as ``load_rejects``),
+  never on the caller's dim/fact transaction. They therefore survive any later
+  failure of that transaction (supersedes decision-log D16). The pipeline reads
+  them back with ``get_stale_rejects`` after the transaction commits so
+  ``dq_report`` / ``rejects.csv`` / ``etl_batch.rejected`` agree with
+  ``etl_reject``.
 """
 
 from __future__ import annotations
@@ -82,6 +89,13 @@ _SELECT_PAYMENT_VERSIONS_SQL = (
 
 _SELECT_EXISTING_STUDENT_IDS_SQL = "SELECT ma_sv FROM dim_sinh_vien"
 
+_SELECT_STALE_REJECTS_SQL = """
+    SELECT source, row_no, raw_record, rule_code, reason, disposition
+    FROM etl_reject
+    WHERE batch_id = %s AND rule_code = 'STALE_RECORD'
+    ORDER BY reject_id
+"""
+
 
 def _dumps(value: Any) -> str:
     """Serialize reject raw data, tolerating dates/decimals from upstream."""
@@ -117,22 +131,20 @@ def _stale_reason(incoming: datetime | None, existing: datetime | None) -> str:
     )
 
 
-def _stale_reject_row(
+def _stale_reject(
     *,
-    batch_id: str,
     source: str,
     raw: dict[str, Any],
     incoming: datetime | None,
     existing: datetime | None,
-) -> tuple[Any, ...]:
-    return (
-        batch_id,
-        source,
-        None,  # canonical records carry no source row number
-        _dumps(raw),
-        "STALE_RECORD",
-        _stale_reason(incoming, existing)[:255],
-        "SKIPPED",
+) -> RejectRecord:
+    return RejectRecord(
+        source=source,
+        raw=raw,
+        rule_code="STALE_RECORD",
+        reason=_stale_reason(incoming, existing)[:255],
+        disposition="SKIPPED",
+        row_no=None,  # canonical records carry no source row number
     )
 
 
@@ -225,10 +237,10 @@ def _apply_students(
     connection: Any,
     students: list[StudentCanonical],
     batch_id: str,
-) -> LoadStats:
+) -> tuple[LoadStats, list[RejectRecord]]:
     stats = LoadStats()
     versions = _fetch_student_versions(connection)
-    stale_rows: list[tuple[Any, ...]] = []
+    stale_rejects: list[RejectRecord] = []
 
     for student in students:
         if student.ma_sv not in versions:
@@ -240,9 +252,8 @@ def _apply_students(
         existing = versions[student.ma_sv]
         if _is_stale(student.source_updated_at, existing):
             stats.skipped += 1
-            stale_rows.append(
-                _stale_reject_row(
-                    batch_id=batch_id,
+            stale_rejects.append(
+                _stale_reject(
                     source="CSV",
                     raw=student.model_dump(mode="json"),
                     incoming=student.source_updated_at,
@@ -255,11 +266,7 @@ def _apply_students(
         versions[student.ma_sv] = student.source_updated_at
         stats.updated += 1
 
-    if stale_rows:
-        with connection.cursor() as cursor:
-            cursor.executemany(_REJECT_INSERT_SQL, stale_rows)
-
-    return stats
+    return stats, stale_rejects
 
 
 def _insert_payment(
@@ -310,11 +317,11 @@ def _apply_payments(
     connection: Any,
     payments: list[PaymentCanonical],
     batch_id: str,
-) -> LoadStats:
+) -> tuple[LoadStats, list[RejectRecord]]:
     stats = LoadStats()
     versions = _fetch_payment_versions(connection)
     student_keys = _fetch_student_keys(connection)
-    stale_rows: list[tuple[Any, ...]] = []
+    stale_rejects: list[RejectRecord] = []
 
     for payment in payments:
         student_sk = student_keys.get(payment.ma_sv)
@@ -333,9 +340,8 @@ def _apply_payments(
         existing = versions[payment.ma_giao_dich]
         if _is_stale(payment.source_updated_at, existing):
             stats.skipped += 1
-            stale_rows.append(
-                _stale_reject_row(
-                    batch_id=batch_id,
+            stale_rejects.append(
+                _stale_reject(
                     source="MYSQL",
                     raw=payment.model_dump(mode="json"),
                     incoming=payment.source_updated_at,
@@ -348,11 +354,7 @@ def _apply_payments(
         versions[payment.ma_giao_dich] = payment.source_updated_at
         stats.updated += 1
 
-    if stale_rows:
-        with connection.cursor() as cursor:
-            cursor.executemany(_REJECT_INSERT_SQL, stale_rows)
-
-    return stats
+    return stats, stale_rejects
 
 
 def _in_own_transaction(
@@ -408,20 +410,44 @@ def load_rejects(
     return written
 
 
+def _write_stale_rejects(
+    rejects: list[RejectRecord],
+    batch_id: str,
+    settings: Settings | None,
+) -> int:
+    """Persist load-time stale rejects on their own autocommit connection."""
+    if not rejects:
+        return 0
+    return load_rejects(rejects, batch_id, settings)
+
+
 def load_students(
     students: list[StudentCanonical],
     batch_id: str,
     settings: Settings | None = None,
     connection: Any | None = None,
 ) -> LoadStats:
-    """Upsert dim_sinh_vien (SCD1), skipping records older than the stored version."""
+    """Upsert dim_sinh_vien (SCD1), skipping records older than the stored version.
+
+    Load-time STALE_RECORD rejects are written durably after the upserts, on a
+    connection this module owns, so they survive a rollback of the caller's
+    dim/fact transaction.
+    """
+    stale_rejects: list[RejectRecord] = []
+
+    def operation(conn: Any) -> LoadStats:
+        stats, rejects = _apply_students(conn, students, batch_id)
+        stale_rejects.extend(rejects)
+        return stats
+
     stats = _in_own_transaction(
-        lambda conn: _apply_students(conn, students, batch_id),
+        operation,
         settings,
         connection,
         "load students",
         batch_id,
     )
+    _write_stale_rejects(stale_rejects, batch_id, settings)
     logger.info(
         "Students load: inserted=%d updated=%d skipped=%d",
         stats.inserted,
@@ -437,14 +463,27 @@ def load_payments(
     settings: Settings | None = None,
     connection: Any | None = None,
 ) -> LoadStats:
-    """Upsert fact_thanh_toan by ma_giao_dich, resolving student_sk."""
+    """Upsert fact_thanh_toan by ma_giao_dich, resolving student_sk.
+
+    Load-time STALE_RECORD rejects are written durably after the upserts, on a
+    connection this module owns, so they survive a rollback of the caller's
+    dim/fact transaction.
+    """
+    stale_rejects: list[RejectRecord] = []
+
+    def operation(conn: Any) -> LoadStats:
+        stats, rejects = _apply_payments(conn, payments, batch_id)
+        stale_rejects.extend(rejects)
+        return stats
+
     stats = _in_own_transaction(
-        lambda conn: _apply_payments(conn, payments, batch_id),
+        operation,
         settings,
         connection,
         "load payments",
         batch_id,
     )
+    _write_stale_rejects(stale_rejects, batch_id, settings)
     logger.info(
         "Payments load: inserted=%d updated=%d skipped=%d",
         stats.inserted,
@@ -452,6 +491,51 @@ def load_payments(
         stats.skipped,
     )
     return stats
+
+
+def _parse_raw_record(value: Any) -> dict[str, Any]:
+    """Turn the stored ``raw_record`` JSON text back into a mapping."""
+    if isinstance(value, dict):
+        return value
+    try:
+        parsed = json.loads(value or "{}")
+    except (TypeError, ValueError):
+        return {"raw_record": value}
+    return parsed if isinstance(parsed, dict) else {"raw_record": parsed}
+
+
+def get_stale_rejects(
+    batch_id: str,
+    settings: Settings | None = None,
+) -> list[RejectRecord]:
+    """Read back the batch's load-time STALE_RECORD rows from ``etl_reject``.
+
+    The pipeline calls this after the dim/fact transaction commits so
+    ``rejects.csv``, ``dq_report.reject_by_code`` and ``etl_batch.rejected``
+    include the same stale rows that were written durably by the load.
+    """
+    resolved = settings or get_settings()
+    try:
+        with target_connection(resolved) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(_SELECT_STALE_REJECTS_SQL, (batch_id,))
+                rows = cursor.fetchall()
+    except pymysql.MySQLError as exc:
+        raise LoadError(
+            f"Failed to read stale rejects for batch {batch_id}: {exc}"
+        ) from exc
+
+    return [
+        RejectRecord(
+            source=row["source"],
+            raw=_parse_raw_record(row["raw_record"]),
+            rule_code=row["rule_code"],
+            reason=row["reason"],
+            disposition=row["disposition"],
+            row_no=row["row_no"],
+        )
+        for row in rows
+    ]
 
 
 def get_existing_student_ids(settings: Settings | None = None) -> set[str]:

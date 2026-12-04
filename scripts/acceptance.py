@@ -42,6 +42,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from etl.config import load_settings  # noqa: E402  (path setup above)
 from etl.db import target_connection  # noqa: E402
+from scripts.acceptance_evidence import inspect_run, reconciliation_results  # noqa: E402
 
 EVIDENCE_DIR = PROJECT_ROOT / "docs" / "evidence"
 RUNS_DIR = EVIDENCE_DIR / "runs"
@@ -75,6 +76,9 @@ PLAN: tuple[tuple[str, str, str], ...] = (
         "python -m etl dq-trend --last 5",
     ),
     ("T12", "Schema drift tests pass", "python -m pytest tests/test_schema_drift.py"),
+    ("T13", "Both FULL runs reconcile counts and reject contents", "compare artifacts with audit rows"),
+    ("T14", "Both FULL runs reconcile load-time stale audit", "compare DQ stale with etl_reject"),
+    ("T15", "Both FULL runs have valid artifacts bound to their audit batch", "validate FULL-run evidence"),
 )
 
 RESET_WARNING = (
@@ -121,7 +125,8 @@ def _load_json(path: Path | None) -> dict[str, Any] | None:
     if path is None or not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else None
     except (OSError, ValueError):
         return None
 
@@ -274,30 +279,18 @@ def _reconciliation(
     batch: dict[str, Any] | None,
     counts: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
-    """Compare one run's audit counter, etl_reject rows and artifacts."""
-    if run_dir is None or batch is None:
-        return None
-    batch_id = run_dir.name[len("run_"):]
-    reject_total, stale_total = _reject_counts(settings, batch_id)
-    dq = _load_json(run_dir / "dq_report.json") or {}
-    dq_stale = (dq.get("reject_by_code") or {}).get("STALE_RECORD")
-    consistency = (dq.get("dimensions") or {}).get("consistency")
-    flag = (dq.get("flags") or {}).get("consistency")
-    csv_rows = _csv_data_rows(run_dir / "rejects.csv")
-    batch_rejected = int(batch["rejected"])
-    return {
-        "batch_id": batch_id,
-        "batch_rejected": batch_rejected,
-        "transform_rejects": _transform_rejects(counts),
-        "reject_total": reject_total,
-        "stale_total": stale_total,
-        "csv_data_rows": csv_rows,
-        "dq_stale": dq_stale,
-        "consistency": consistency,
-        "consistency_flag": flag,
-        "counts_ok": batch_rejected == reject_total == csv_rows,
-        "stale_ok": dq_stale == stale_total,
-    }
+    """Re-read files and compare their content with the actual audit batch."""
+    rows = []
+    if run_dir is not None and batch is not None:
+        with target_connection(settings) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT source,row_no,raw_record,rule_code,reason,disposition "
+                    "FROM etl_reject WHERE batch_id=%s ORDER BY reject_id",
+                    (batch["batch_id"],),
+                )
+                rows = list(cursor.fetchall())
+    return inspect_run(run_dir, batch, counts, rows)
 
 
 def _run_link(batch_id: str) -> str:
@@ -513,6 +506,7 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
 
     recon1 = _reconciliation(settings, dir1, batch1, counts1)
     recon2 = _reconciliation(settings, dir2, batch2, counts2)
+    results.extend(reconciliation_results((recon1, recon2), Result))
 
     # T05-T07 — chaos.
     chaos_rows = [

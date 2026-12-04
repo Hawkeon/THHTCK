@@ -443,3 +443,11 @@ id của run 1 và run 2 vừa chạy.
 Exit code: `0` chỉ khi mọi dòng bắt buộc PASS; dòng SKIP (stream chưa merge)
 được liệt kê riêng và không tính PASS. `--reset` phá volume dùng chung — không
 chạy khi còn worker khác.
+
+Acceptance giữ nguyên T01–T12 và bổ sung ba tiêu chí bắt buộc cho **cả hai FULL
+runs**: T13 đối soát counters và nội dung reject; T14 đối soát stale audit với
+DQ; T15 kiểm tra bộ artifact đầy đủ, định dạng và liên kết đúng batch trong DB.
+Thiếu/sai JSON, CSV, landing hoặc log định danh batch làm FAIL; một gate FAIL
+đủ khiến exit code khác 0. Stale skip là chính sách replay, không phải dữ liệu
+sai nghiệp vụ. Các chaos runs chỉ phải đạt kiểm tra lỗi tương ứng T05–T07,
+không phải bộ artifact của một FULL run thành công.

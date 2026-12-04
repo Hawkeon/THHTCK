@@ -231,12 +231,12 @@ def _run_pipeline(monkeypatch, settings, tmp_path, students, payments, **overrid
     monkeypatch.setattr(
         pipeline,
         "extract_students",
-        lambda batch_id, settings=None: students.input_count,
+        lambda batch_id, settings=None, *, since=None: students.input_count,
     )
     monkeypatch.setattr(
         pipeline,
         "extract_payments",
-        lambda batch_id, settings=None: payments.input_count,
+        lambda batch_id, settings=None, *, since=None: payments.input_count,
     )
     monkeypatch.setattr(
         pipeline,

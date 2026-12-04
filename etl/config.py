@@ -53,6 +53,9 @@ class RuleSettings:
     email_regex: str
 
 
+VALID_BATCH_MODES = ("full", "incremental")
+
+
 @dataclass(frozen=True)
 class Settings:
     db: DbSettings
@@ -67,6 +70,9 @@ class Settings:
     # to None/absent, which preserves the pre-gate behaviour (report only).
     dq_policy: str | None = None
     dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
+    # Late-arrival / overlap window applied to the watermark boundary.
+    # ``0`` keeps the strict ``updated_at > watermark`` rule from the contract.
+    incremental_overlap_seconds: int = 0
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -191,16 +197,41 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
     batch_raw = raw.get("batch", {}) or {}
+    if not isinstance(batch_raw, dict):
+        raise ConfigError(f"batch section must be a mapping in {path}")
+    batch_mode = str(batch_raw.get("mode", "full")).strip().lower()
+    if batch_mode not in VALID_BATCH_MODES:
+        raise ConfigError(
+            f"batch.mode must be one of {list(VALID_BATCH_MODES)} in {path}, "
+            f"got {batch_mode!r}"
+        )
+
+    incremental_raw = raw.get("incremental", {}) or {}
+    if not isinstance(incremental_raw, dict):
+        raise ConfigError(f"incremental section must be a mapping in {path}")
+    try:
+        overlap_seconds = int(incremental_raw.get("overlap_seconds", 0))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(
+            f"incremental.overlap_seconds must be an integer in {path}: {exc}"
+        ) from exc
+    if overlap_seconds < 0:
+        raise ConfigError(
+            f"incremental.overlap_seconds must be >= 0 in {path}, "
+            f"got {overlap_seconds}"
+        )
+
     return Settings(
         db=db,
         paths=paths,
         rules=rules,
-        batch_mode=str(batch_raw.get("mode", "full")),
+        batch_mode=batch_mode,
         expected_source_columns=expected_columns,
         dq_warn_below=warn_below,
         dq_fail_below=fail_below,
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
+        incremental_overlap_seconds=overlap_seconds,
     )
 
 

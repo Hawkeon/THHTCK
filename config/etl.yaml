@@ -14,7 +14,14 @@ rules:
   email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 batch:
+  # full (default) or incremental. CLI --incremental overrides this.
   mode: full
+
+incremental:
+  # Optional late-arrival window in seconds. 0 keeps the strict
+  # updated_at > watermark boundary; a positive value re-extracts rows inside
+  # the overlap window (the idempotent load de-duplicates them).
+  overlap_seconds: 0
 
 source:
   expected_columns:

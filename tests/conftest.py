@@ -75,7 +75,7 @@ DB_UNAVAILABLE_REASON = (
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    return load_settings(PROJECT_ROOT / "config" / "etl.yaml")
+    return load_settings()
 
 
 @pytest.fixture(scope="session")

@@ -451,3 +451,17 @@ Thiếu/sai JSON, CSV, landing hoặc log định danh batch làm FAIL; một ga
 đủ khiến exit code khác 0. Stale skip là chính sách replay, không phải dữ liệu
 sai nghiệp vụ. Các chaos runs chỉ phải đạt kiểm tra lỗi tương ứng T05–T07,
 không phải bộ artifact của một FULL run thành công.
+
+T16 kiểm kết nối thực tế tới cả source và target: socket port, schema và MySQL
+server UUID. Tổng cộng có 16 tiêu chí. Preflight sai dừng trước pytest/ETL,
+ghi T16 FAIL và exit 1; không tự fallback sang cổng 3306.
+
+Acceptance và pytest cần `ETL_TEST_ISOLATED=1` chỉ sau khi đã xác minh instance
+test thuộc quyền sử dụng độc quyền. Harness không tự bật biến này. Cấu hình YAML
+ưu tiên `--config`, rồi `ETL_CONFIG`, rồi `config/etl.yaml`. Kết nối DB theo
+contract hiện tại: biến môi trường `MYSQL_*`/`SOURCE_DB`/`TARGET_DB` ưu tiên hơn
+`.env`, sau đó mới tới defaults. Khai báo DB trong YAML bị từ chối rõ ràng.
+Harness đóng băng giá trị đã resolve và truyền `ETL_CONFIG` cùng DB environment
+cho mọi subprocess; trace/run/trend cũng nhận đường dẫn config rõ ràng. Fixtures
+pytest dùng cùng loader, không ép lại YAML mặc định. Report in endpoint đã kiểm
+chứng; artifacts được ghi là lưu cục bộ, không khẳng định đã commit lên Git.

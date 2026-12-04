@@ -61,7 +61,7 @@ CONTRACT_REJECT_CODES = (
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    return load_settings(PROJECT_ROOT / "config" / "etl.yaml")
+    return load_settings()
 
 
 @pytest.fixture()

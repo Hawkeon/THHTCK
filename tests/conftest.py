@@ -7,6 +7,7 @@ batch id per test, all removed again afterwards.
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -19,6 +20,40 @@ from etl.batch import create_batch
 from etl.config import PROJECT_ROOT, Settings, load_settings
 from etl.db import target_connection
 from etl.errors import ConfigError
+from tests.db_isolation import preserve_database
+
+
+@pytest.fixture(scope="session")
+def exclusive_test_database():
+    """Require explicit ownership and exclude concurrent pytest processes."""
+    if os.environ.get("ETL_TEST_ISOLATED") != "1":
+        pytest.fail(
+            "Integration tests restore both configured schemas. Provision a dedicated "
+            "test MySQL instance and set ETL_TEST_ISOLATED=1; never use the demo DB."
+        )
+    configured = load_settings()
+    with target_connection(configured, autocommit=True) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT GET_LOCK('thhtck.pytest.isolation', 0) AS acquired")
+            if cursor.fetchone()["acquired"] != 1:
+                pytest.fail("Another pytest process owns the test database")
+        try:
+            yield
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT RELEASE_LOCK('thhtck.pytest.isolation')")
+
+
+@pytest.fixture(autouse=True)
+def isolated_database_state(request: pytest.FixtureRequest):
+    """Every DB test owns a restorable fixture, including legacy helpers."""
+    if not (request.node.get_closest_marker("integration") or request.node.get_closest_marker("db")):
+        yield None
+        return
+    request.getfixturevalue("exclusive_test_database")
+    configured = request.getfixturevalue("settings")
+    with preserve_database(configured) as before:
+        yield before
 
 DB_UNAVAILABLE_REASON = (
     "MySQL is not reachable at the configured host/port. "

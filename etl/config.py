@@ -16,6 +16,16 @@ from .errors import ConfigError
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "etl.yaml"
 
+# Scorecard dimensions that can carry a per-dimension minimum threshold.
+DQ_DIMENSIONS = (
+    "completeness",
+    "validity",
+    "uniqueness",
+    "consistency",
+    "timeliness",
+)
+DQ_POLICIES = ("warn", "fail")
+
 
 @dataclass(frozen=True)
 class DbSettings:
@@ -56,6 +66,10 @@ class Settings:
     expected_source_columns: tuple[str, ...] | None = None
     dq_warn_below: float | None = None
     dq_fail_below: float | None = None
+    # DQ gate: per-dimension minimums plus the warn|fail policy. Both default
+    # to None/absent, which preserves the pre-gate behaviour (report only).
+    dq_policy: str | None = None
+    dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
     # Late-arrival / overlap window applied to the watermark boundary.
     # ``0`` keeps the strict ``updated_at > watermark`` rule from the contract.
     incremental_overlap_seconds: int = 0
@@ -144,6 +158,41 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             if dq_raw.get("fail_below") is not None
             else None
         )
+
+        policy_raw = dq_raw.get("policy")
+        if policy_raw is None:
+            dq_policy = None
+        else:
+            dq_policy = str(policy_raw).strip().lower()
+            if dq_policy not in DQ_POLICIES:
+                raise ConfigError(
+                    f"dq.policy must be one of {list(DQ_POLICIES)} in {path}"
+                )
+
+        min_raw = dq_raw.get("min_thresholds")
+        if min_raw is None:
+            min_thresholds: tuple[tuple[str, float], ...] | None = None
+        elif not isinstance(min_raw, dict):
+            raise ConfigError(f"dq.min_thresholds must be a mapping in {path}")
+        else:
+            unknown = sorted(set(min_raw) - set(DQ_DIMENSIONS))
+            if unknown:
+                raise ConfigError(
+                    f"Unknown dq.min_thresholds dimension(s) {unknown} in {path}; "
+                    f"expected {list(DQ_DIMENSIONS)}"
+                )
+            parsed: list[tuple[str, float]] = []
+            for name in DQ_DIMENSIONS:
+                if name not in min_raw:
+                    continue
+                value = float(min_raw[name])
+                if not 0.0 <= value <= 1.0:
+                    raise ConfigError(
+                        f"dq.min_thresholds.{name} must be between 0 and 1 "
+                        f"in {path}, got {value}"
+                    )
+                parsed.append((name, value))
+            min_thresholds = tuple(parsed)
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
@@ -180,6 +229,8 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         expected_source_columns=expected_columns,
         dq_warn_below=warn_below,
         dq_fail_below=fail_below,
+        dq_policy=dq_policy,
+        dq_min_thresholds=min_thresholds,
         incremental_overlap_seconds=overlap_seconds,
     )
 

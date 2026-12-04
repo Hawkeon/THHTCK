@@ -92,6 +92,12 @@ REQUIRED_TARGET_TABLES: dict[str, tuple[str, ...]] = {
         "source_updated_at",
         "etl_batch_id",
     ),
+    "etl_watermark": (
+        "source_name",
+        "watermark_at",
+        "last_batch_id",
+        "updated_at",
+    ),
     "etl_batch": (
         "batch_id",
         "run_mode",

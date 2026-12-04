@@ -10,12 +10,16 @@ pipeline still leaves an auditable row behind.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from datetime import datetime
+
 import pymysql
 
 from .config import Settings, get_settings
-from .db import target_connection
+from .db import target_connection, transaction
 from .errors import LoadError
 from .logging import get_logger
+from .watermark import upsert_watermarks
 
 logger = get_logger(__name__)
 
@@ -140,20 +144,37 @@ def finish_batch(
     status: str,
     error_message: str | None = None,
     settings: Settings | None = None,
+    *,
+    watermarks: Mapping[str, datetime] | None = None,
 ) -> None:
-    """Set status SUCCESS/FAILED, finished_at and optional error_message."""
+    """Set status SUCCESS/FAILED, finished_at and optional error_message.
+
+    ``watermarks`` is only meaningful for a SUCCESS finish. The batch row and
+    the durable per-source watermarks are written in one transaction, so the
+    watermark advances exactly when the public batch status becomes SUCCESS and
+    is rolled back together with it. Callers must never pass watermarks for
+    FAILED, and this function rejects that combination.
+    """
     if status not in _FINISH_STATUSES:
         raise ValueError(
             f"finish_batch status must be one of {sorted(_FINISH_STATUSES)}, got {status!r}"
         )
+    if watermarks and status != "SUCCESS":
+        raise ValueError("watermarks may only be advanced when finishing SUCCESS")
 
     resolved = settings or get_settings()
     try:
-        with target_connection(resolved, autocommit=True) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(_FINISH_BATCH_SQL, (status, error_message, batch_id))
-                if cursor.rowcount == 0:
-                    logger.warning("finish_batch found no row for batch %s", batch_id)
+        with target_connection(resolved) as connection:
+            with transaction(connection):
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        _FINISH_BATCH_SQL, (status, error_message, batch_id)
+                    )
+                    if cursor.rowcount == 0:
+                        logger.warning(
+                            "finish_batch found no row for batch %s", batch_id
+                        )
+                    upsert_watermarks(cursor, watermarks, batch_id)
     except pymysql.MySQLError as exc:
         raise LoadError(
             f"Failed to finish batch {batch_id} with status {status}: {exc}"

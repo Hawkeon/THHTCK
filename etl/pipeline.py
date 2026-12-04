@@ -14,7 +14,13 @@ from .batch import create_batch, finish_batch, update_batch_counts
 from .config import PROJECT_ROOT, Settings, get_settings
 from .db import target_connection, transaction
 from .dq import build_dq_report, evaluate_dq_gate, rejects_to_rows
-from .errors import DQ_THRESHOLD_EXCEEDED, DqThresholdError, ETLError, LoadError
+from .errors import (
+    DQ_THRESHOLD_EXCEEDED,
+    DqThresholdError,
+    ETLError,
+    LoadError,
+    VerificationError,
+)
 from .extract import extract_payments, extract_students
 from .load import (
     get_existing_student_ids,
@@ -32,6 +38,7 @@ from .models import (
     TransformResult,
 )
 from .transform import transform_payments, transform_students
+from .verify import verify_batch, write_checksum_baseline
 
 # Default column order for rejects.csv; extra keys returned by B are appended.
 _REJECT_CSV_FIELDS = ("source", "row_no", "rule_code", "reason", "disposition", "raw")
@@ -347,6 +354,21 @@ def run(
             skipped=student_stats.skipped + payment_stats.skipped,
             settings=resolved,
         )
+
+        # Record the checksum baseline verify must reproduce (read-only check
+        # 4). This is always written; verification itself stays opt-in.
+        write_checksum_baseline(batch_id, resolved.paths.artifacts_dir, resolved)
+        if resolved.verify_enabled:
+            report = verify_batch(batch_id, resolved)
+            if not report.passed:
+                failed = [check.name for check in report.failures]
+                logger.error(
+                    "Post-load verification failed for batch %s: %s",
+                    batch_id,
+                    ", ".join(failed),
+                )
+                raise VerificationError(batch_id, failed)
+
         finish_batch(batch_id, "SUCCESS", settings=resolved)
         logger.info(
             "Pipeline finished: batch=%s status=SUCCESS rejects=%d "

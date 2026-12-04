@@ -67,6 +67,9 @@ class Settings:
     # to None/absent, which preserves the pre-gate behaviour (report only).
     dq_policy: str | None = None
     dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
+    # Post-load integrity gate. Default false: ``verify`` stays an explicit,
+    # read-only command and the pipeline only enforces it when asked.
+    verify_enabled: bool = False
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -190,6 +193,13 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
+    verify_raw = raw.get("verify") or {}
+    if not isinstance(verify_raw, dict):
+        raise ConfigError(f"verify section must be a mapping in {path}")
+    verify_enabled_raw = verify_raw.get("enabled", False)
+    if not isinstance(verify_enabled_raw, bool):
+        raise ConfigError(f"verify.enabled must be a boolean in {path}")
+
     batch_raw = raw.get("batch", {}) or {}
     return Settings(
         db=db,
@@ -201,6 +211,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         dq_fail_below=fail_below,
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
+        verify_enabled=verify_enabled_raw,
     )
 
 

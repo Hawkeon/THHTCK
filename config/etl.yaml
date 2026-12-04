@@ -27,6 +27,12 @@ source:
     - trang_thai
     - updated_at
 
+verify:
+  # Optional post-load integrity gate. `false` keeps verify an explicit
+  # read-only command; `true` runs it after the load and marks the batch
+  # FAILED when any check fails.
+  enabled: false
+
 dq:
   # Informational flags (unchanged): warn/fail levels for the report.
   warn_below: 0.90

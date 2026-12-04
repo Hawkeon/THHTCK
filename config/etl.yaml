@@ -14,7 +14,14 @@ rules:
   email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 batch:
+  # full (default) or incremental. CLI --incremental overrides this.
   mode: full
+
+incremental:
+  # Optional late-arrival window in seconds. 0 keeps the strict
+  # updated_at > watermark boundary; a positive value re-extracts rows inside
+  # the overlap window (the idempotent load de-duplicates them).
+  overlap_seconds: 0
 
 source:
   expected_columns:
@@ -27,6 +34,28 @@ source:
     - trang_thai
     - updated_at
 
+verify:
+  # Optional post-load integrity gate. `false` keeps verify an explicit
+  # read-only command; `true` runs it after the load and marks the batch
+  # FAILED when any check fails.
+  enabled: false
+
 dq:
+  # Informational flags (unchanged): warn/fail levels for the report.
   warn_below: 0.90
   fail_below: 0.75
+  # Enforceable gate. policy=warn only logs; policy=fail aborts the batch
+  # before dim/fact when any dimension is below its minimum. Omit the keys to
+  # keep the report-only behaviour.
+  policy: warn
+  min_thresholds:
+    completeness: 0.90
+    validity: 0.90
+    uniqueness: 0.95
+    consistency: 0.95
+    timeliness: 0.95
+
+doctor:
+  # Free disk space (MB) required under paths.artifacts_dir before a run.
+  # `python -m etl doctor --min-free-mb N` overrides it for one invocation.
+  min_free_disk_mb: 64

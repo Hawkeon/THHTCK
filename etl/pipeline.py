@@ -13,8 +13,14 @@ from typing import Any
 from .batch import create_batch, finish_batch, update_batch_counts
 from .config import PROJECT_ROOT, Settings, get_settings
 from .db import target_connection, transaction
-from .dq import build_dq_report, rejects_to_rows
-from .errors import ETLError, LoadError
+from .dq import build_dq_report, evaluate_dq_gate, rejects_to_rows
+from .errors import (
+    DQ_THRESHOLD_EXCEEDED,
+    DqThresholdError,
+    ETLError,
+    LoadError,
+    VerificationError,
+)
 from .extract import extract_payments, extract_students
 from .load import (
     get_existing_student_ids,
@@ -33,6 +39,15 @@ from .models import (
 )
 from .timing import StageTimings
 from .transform import transform_payments, transform_students
+from .verify import verify_batch, write_checksum_baseline
+from .watermark import (
+    PAYMENTS_SOURCE,
+    STUDENTS_SOURCE,
+    batch_source_maxima,
+    effective_since,
+    ensure_watermark_table,
+    read_watermarks,
+)
 
 # Default column order for rejects.csv; extra keys returned by B are appended.
 _REJECT_CSV_FIELDS = ("source", "row_no", "rule_code", "reason", "disposition", "raw")
@@ -145,8 +160,15 @@ def run(
     settings: Settings | None = None,
     dry_run: bool = False,
     chaos: str | None = None,
+    incremental: bool | None = None,
 ) -> int:
-    """Run the full ETL pipeline.
+    """Run the ETL pipeline.
+
+    ``incremental``: ``None`` follows ``batch.mode`` from config, ``True``
+    forces incremental extraction, ``False`` forces the full snapshot. In
+    incremental mode a source with no durable watermark (first run) still does
+    a full snapshot. The watermark is advanced atomically with the SUCCESS
+    batch transition only; a FAILED or rolled-back batch never moves it.
 
     Thin wrapper around :func:`_run` that always flushes the opt-in stage
     timings (``ETL_STAGE_TIMINGS``), including on failure. When the variable is
@@ -154,7 +176,13 @@ def run(
     """
     timings = StageTimings.from_env()
     try:
-        return _run(settings=settings, dry_run=dry_run, chaos=chaos, timings=timings)
+        return _run(
+            settings=settings,
+            dry_run=dry_run,
+            chaos=chaos,
+            incremental=incremental,
+            timings=timings,
+        )
     finally:
         timings.write()
 
@@ -163,6 +191,7 @@ def _run(
     settings: Settings | None = None,
     dry_run: bool = False,
     chaos: str | None = None,
+    incremental: bool | None = None,
     timings: StageTimings | None = None,
 ) -> int:
     """Run the full ETL pipeline.
@@ -173,10 +202,11 @@ def _run(
       3. transform students (B)
       4. build known student ids and transform payments (B)
       5. load rejects on a separate autocommit connection
-      6. load dim + fact in one transaction (skipped on --dry-run); the load
+      6. evaluate the DQ gate; policy=fail aborts before dim/fact
+      7. load dim + fact in one transaction (skipped on --dry-run); the load
          writes load-time STALE_RECORD rejects on its own durable connection
-      7. read stale rejects back, build DQ report and artifacts
-      8. finish batch (SUCCESS/FAILED)
+      8. read stale rejects back, build DQ report and artifacts
+      9. finish batch (SUCCESS/FAILED)
 
     ``chaos`` reuses the same steps and injects one deterministic failure per
     spec 5.3. Every chaos branch is guarded by ``if chaos`` so a normal run
@@ -192,13 +222,15 @@ def _run(
 
     resolved = settings or get_settings()
     timings = timings or StageTimings()
+    if incremental is None:
+        incremental = resolved.batch_mode == "incremental"
     batch_id = str(uuid.uuid4())
     set_batch_id(batch_id)
 
     artifacts_dir = resolved.paths.artifacts_dir / f"run_{batch_id}"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     logger = configure_logging(log_file=artifacts_dir / "etl.log")
-    run_mode = "DRY_RUN" if dry_run else "FULL"
+    run_mode = "DRY_RUN" if dry_run else ("INCREMENTAL" if incremental else "FULL")
     logger.info("Pipeline start: batch=%s mode=%s", batch_id, run_mode)
     if chaos:
         logger.info("Chaos scenario: %s", chaos)
@@ -211,6 +243,26 @@ def _run(
             settings=resolved,
         )
         timings.mark("setup_and_create_batch")
+        ensure_watermark_table(resolved)
+
+        student_since = None
+        payment_since = None
+        if incremental:
+            watermarks = read_watermarks(resolved)
+            overlap = resolved.incremental_overlap_seconds
+            student_since = effective_since(
+                watermarks, STUDENTS_SOURCE, overlap
+            )
+            payment_since = effective_since(watermarks, PAYMENTS_SOURCE, overlap)
+            logger.info(
+                "Incremental watermarks: students=%s payments=%s "
+                "overlap_seconds=%d -> since students=%s payments=%s",
+                watermarks[STUDENTS_SOURCE],
+                watermarks[PAYMENTS_SOURCE],
+                overlap,
+                student_since,
+                payment_since,
+            )
 
         student_settings = resolved
         if chaos == "bad_header":
@@ -220,7 +272,9 @@ def _run(
                 resolved,
                 paths=replace(resolved.paths, student_csv=_BAD_HEADER_CSV),
             )
-        extracted_students = extract_students(batch_id, student_settings)
+        extracted_students = extract_students(
+            batch_id, student_settings, since=student_since
+        )
         timings.mark("extract_students", rows=extracted_students)
 
         if chaos == "source_down":
@@ -232,9 +286,13 @@ def _run(
                 resolved,
                 db=replace(resolved.db, source_db=_CHAOS_SOURCE_DB),
             )
-            extracted_payments = extract_payments(batch_id, chaos_settings)
+            extracted_payments = extract_payments(
+                batch_id, chaos_settings, since=payment_since
+            )
         else:
-            extracted_payments = extract_payments(batch_id, resolved)
+            extracted_payments = extract_payments(
+                batch_id, resolved, since=payment_since
+            )
         timings.mark("extract_payments", rows=extracted_payments)
 
         student_result = transform_students(batch_id, resolved)
@@ -259,6 +317,51 @@ def _run(
             raise LoadError(
                 "DB_UNAVAILABLE: chaos target_down "
                 "(simulated outage at load boundary)"
+            )
+
+        # DQ gate: transform is done and rejects are already durable, so this
+        # is the last safe point before dim/fact. A failing gate aborts the
+        # batch here, leaving no partial warehouse data behind.
+        pre_load_report = build_dq_report(
+            student_result, payment_result, {}, resolved
+        )
+        gate = evaluate_dq_gate(pre_load_report["dimensions"], resolved)
+        if gate.breaches:
+            detail = ", ".join(
+                f"{breach.dimension}={breach.value} < {breach.minimum}"
+                for breach in gate.breaches
+            )
+            if gate.failed:
+                # Persist the evidence that explains the abort before raising;
+                # etl_reject already holds the transform rejects.
+                _write_json(artifacts_dir / "dq_report.json", pre_load_report)
+                _write_rejects_csv(
+                    artifacts_dir / "rejects.csv",
+                    rejects_to_rows(all_rejects),
+                )
+                _write_json(
+                    artifacts_dir / "counts.json",
+                    {
+                        "status": "FAILED",
+                        "error_code": DQ_THRESHOLD_EXCEEDED,
+                        "students": {
+                            "input": student_result.input_count,
+                            "valid": student_result.valid_count,
+                            "rejected": student_result.reject_count,
+                        },
+                        "payments": {
+                            "input": payment_result.input_count,
+                            "valid": payment_result.valid_count,
+                            "rejected": payment_result.reject_count,
+                        },
+                    },
+                )
+                raise DqThresholdError(
+                    (breach.dimension, breach.value, breach.minimum)
+                    for breach in gate.breaches
+                )
+            logger.warning(
+                "DQ gate policy=warn, below minimum (load continues): %s", detail
             )
 
         stale_rejects: list[RejectRecord] = []
@@ -336,17 +439,44 @@ def _run(
             settings=resolved,
         )
         timings.mark("update_batch_counts")
-        finish_batch(batch_id, "SUCCESS", settings=resolved)
+        # Record the checksum baseline verify must reproduce (read-only check
+        # 4). This is always written; verification itself stays opt-in.
+        write_checksum_baseline(batch_id, resolved.paths.artifacts_dir, resolved)
+        if resolved.verify_enabled:
+            report = verify_batch(batch_id, resolved)
+            if not report.passed:
+                failed = [check.name for check in report.failures]
+                logger.error(
+                    "Post-load verification failed for batch %s: %s",
+                    batch_id,
+                    ", ".join(failed),
+                )
+                raise VerificationError(batch_id, failed)
+
+        # Watermarks are computed from this batch's staging slice and written
+        # in the same transaction as status=SUCCESS. A dry run never advances
+        # them because it did not load the warehouse.
+        new_watermarks = None if dry_run else batch_source_maxima(
+            batch_id, resolved
+        )
+        finish_batch(
+            batch_id,
+            "SUCCESS",
+            settings=resolved,
+            watermarks=new_watermarks,
+        )
         timings.mark("finish_batch")
         logger.info(
-            "Pipeline finished: batch=%s status=SUCCESS rejects=%d "
-            "(transform=%d stale=%d) students=%s payments=%s",
+            "Pipeline finished: batch=%s status=SUCCESS mode=%s rejects=%d "
+            "(transform=%d stale=%d) students=%s payments=%s watermarks=%s",
             batch_id,
+            run_mode,
             len(all_reject_rows),
             written_rejects,
             len(stale_rejects),
             load_stats["students"],
             load_stats["payments"],
+            new_watermarks,
         )
         return 0
 

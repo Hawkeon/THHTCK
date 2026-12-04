@@ -49,6 +49,7 @@ mọi bước ──► etl_batch + artifacts + dq_report
 | `fact_thanh_toan` | Giao dịch đã chuẩn hóa |
 | `etl_batch` | Audit từng lần chạy |
 | `etl_reject` | Audit bản ghi bị loại/skip |
+| `etl_watermark` | Watermark `updated_at` bền vững cho từng nguồn (incremental) |
 
 ### 3.2. Khóa
 
@@ -147,8 +148,18 @@ class RejectRecord(BaseModel):
 
 ```python
 # etl/extract.py — A
-def extract_students(batch_id: str, settings: Settings | None = None) -> int: ...
-def extract_payments(batch_id: str, settings: Settings | None = None) -> int: ...
+def extract_students(
+    batch_id: str,
+    settings: Settings | None = None,
+    *,
+    since: datetime | None = None,
+) -> int: ...
+def extract_payments(
+    batch_id: str,
+    settings: Settings | None = None,
+    *,
+    since: datetime | None = None,
+) -> int: ...
 
 # etl/rules.py — B (pure functions, no DB)
 def normalize_student_id(value: str) -> str: ...
@@ -226,11 +237,32 @@ def finish_batch(
     status: str,
     error_message: str | None = None,
     settings: Settings | None = None,
+    *,
+    watermarks: Mapping[str, datetime] | None = None,
 ) -> None: ...
 def get_batch(batch_id: str, settings: Settings | None = None) -> dict | None: ...
 
+# etl/watermark.py — C
+def read_watermarks(
+    settings: Settings | None = None,
+) -> dict[str, datetime | None]: ...
+def batch_source_maxima(
+    batch_id: str,
+    settings: Settings | None = None,
+) -> dict[str, datetime]: ...
+def effective_since(
+    watermarks: Mapping[str, datetime | None],
+    source: str,
+    overlap_seconds: int = 0,
+) -> datetime | None: ...
+
 # etl/pipeline.py — C
-def run(settings: Settings | None = None, dry_run: bool = False) -> int: ...
+def run(
+    settings: Settings | None = None,
+    dry_run: bool = False,
+    chaos: str | None = None,
+    incremental: bool | None = None,
+) -> int: ...
 ```
 
 **Quy ước transaction:** `load_students` / `load_payments` nhận `connection` tùy chọn. Nếu có, caller sở hữu transaction; hàm **không** commit, rollback hoặc close connection đó.
@@ -246,6 +278,8 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int: ...
 - `load_rejects` trả số dòng đã ghi.
 - `load_*` trả `LoadStats`.
 - `run` trả `0` thành công, `1` thất bại.
+- `since=None` là full snapshot; khi có `since`, extract chỉ lấy dòng có `updated_at > since` (xem §7.1).
+- `finish_batch(..., watermarks=...)` chỉ hợp lệ với `status="SUCCESS"`; batch row và watermark commit trong cùng một transaction.
 
 ---
 
@@ -268,7 +302,34 @@ create_batch(RUNNING)  [commit ngay]
 - Batch row phải tồn tại kể cả khi pipeline lỗi.
 - Reject được ghi bằng connection riêng/autocommit để không mất khi load rollback.
 - `STALE_RECORD`/`SKIPPED` sinh trong load cũng vậy: ghi bằng connection autocommit riêng ngay sau khi upsert, **không** nằm trên transaction dim/fact; chúng sống sót rollback và được đọc lại sau commit.
-- `run_mode`: `FULL` hoặc `DRY_RUN`.
+- `run_mode`: `FULL`, `DRY_RUN` hoặc `INCREMENTAL`.
+- Batch `SUCCESS` và watermark (`etl_watermark`) được ghi trong **cùng một transaction**. Batch `FAILED` hoặc transaction bị rollback không bao giờ đổi watermark.
+- Dry run không load kho nên **không** advance watermark.
+
+### 7.1. Incremental extraction và watermark
+
+Mỗi nguồn có một dòng trong `etl_watermark`:
+
+| `source_name` | Nguồn | Giá trị |
+|---|---|---|
+| `students` | `data/raw/sinh_vien.csv` | `MAX(updated_at)` của slice đã extract trong batch `SUCCESS` gần nhất |
+| `payments` | `payment_db.thanh_toan` | `MAX(updated_at)` của slice đã extract trong batch `SUCCESS` gần nhất |
+
+> Volume cũ tạo trước tính năng này cần chạy một lần `sql/warehouse/02_incremental.sql` (thêm giá trị `INCREMENTAL` cho `chk_batch_run_mode` và bảng `etl_watermark`). Volume mới đã có sẵn trong `01_schema.sql`.
+
+Quy tắc:
+
+1. **Mặc định vẫn là full snapshot** (`batch.mode: full`, không truyền `--incremental`). Full đọc toàn bộ nguồn, không bị watermark thu hẹp.
+2. `--incremental` (hoặc `batch.mode: incremental`) lấy đúng slice `updated_at > watermark` cho từng nguồn. So sánh là **strict**.
+3. Nguồn chưa có watermark (lần chạy đầu, DB mới, hoặc watermark bị xoá) → chạy full cho nguồn đó; sau `SUCCESS` watermark được tạo.
+4. Watermark = max `updated_at` **parse được** trong staging của batch hiện tại, không đọc lại nguồn. Vì vậy thay đổi nguồn đồng thời không thể đẩy watermark vượt qua dòng batch chưa thấy.
+5. Watermark chỉ tiến (monotonic). Overlap hoặc batch lỗi không làm nó lùi.
+6. **Late-arriving row** mang `updated_at` ≤ watermark (ví dụ upstream sửa muộn nhưng giữ timestamp cũ) **không** được incremental lấy. Đây là policy có chủ ý:
+   - chạy full snapshot để đối soát (mặc định, không cần flag), hoặc
+   - đặt `incremental.overlap_seconds > 0` để mở cửa sổ lấy lại các dòng gần watermark; load vẫn idempotent nên dòng lặp bị `STALE_RECORD`/skip, hoặc
+   - xoá dòng watermark tương ứng để nguồn đó chạy full lại.
+7. Dòng có `updated_at` **không parse được** luôn được đưa vào slice (không làm mất dữ liệu); transform xử lý/reject như bình thường và dòng đó không tham gia tính watermark.
+8. `input_count` của transform = số dòng của **slice** đã extract, nên `input = valid + reject` vẫn đúng theo từng nguồn; audit `etl_batch`, `etl_reject`, `counts.json` giữ nguyên nghĩa.
 
 ---
 
@@ -305,6 +366,7 @@ create_batch(RUNNING)  [commit ngay]
 | `INVALID_HEADER` | Fatal | Thiếu/sai cột CSV | Dừng batch |
 | `INVALID_SCHEMA` | Fatal | Schema bảng nguồn lệch danh sách cột kỳ vọng (`source.expected_columns`) | Dừng batch |
 | `INVALID_ENCODING` | Fatal | Không đọc được file | Dừng batch |
+| `DQ_THRESHOLD_EXCEEDED` | Fatal | `dq.policy=fail` và một dimension dưới `dq.min_thresholds` | Dừng batch trước khi load dim/fact; reject transform vẫn durable |
 | `DB_UNAVAILABLE` | Fatal | Không kết nối DB | Dừng batch |
 | `UNKNOWN_ERROR` | Fatal | Lỗi không xác định | Dừng batch, log stacktrace |
 
@@ -409,8 +471,27 @@ rules:
   email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 batch:
+  # full (mặc định) hoặc incremental; CLI --incremental thắng config.
   mode: full
+
+dq:
+  warn_below: 0.90
+  fail_below: 0.75
+  policy: warn            # warn | fail
+  min_thresholds:         # per-dimension minimum, 0..1
+    completeness: 0.90
+    validity: 0.90
+    uniqueness: 0.95
+    consistency: 0.95
+    timeliness: 0.95
+
+incremental:
+  # Cửa sổ late-arrival, giây. 0 = biên strict updated_at > watermark.
+  overlap_seconds: 0
 ```
+
+- `dq.policy` mặc định là `warn`; bỏ `policy` và `min_thresholds` giữ nguyên hành vi cũ (chỉ báo cáo, không chặn load).
+- `dq.min_thresholds` chỉ chứa các dimension trong `completeness`, `validity`, `uniqueness`, `consistency`, `timeliness`; giá trị ngoài khoảng 0..1 hoặc tên dimension lạ là `ConfigError`.
 
 `.env`:
 
@@ -431,8 +512,12 @@ TARGET_DB=edu_dw
 ```powershell
 python -m etl run
 python -m etl run --dry-run
+python -m etl run --incremental
 python -m etl run --config config/etl.yaml
 ```
+
+- `--incremental`: chỉ extract dòng mới hơn watermark; lần đầu chưa có watermark thì nguồn đó chạy full. Không truyền flag và `batch.mode: full` → full snapshot (mặc định). Xem §7.1.
+- `--dry-run` kết hợp `--incremental` vẫn extract slice nhưng không load và **không** advance watermark.
 
 - Exit code `0`: thành công.
 - Exit code `1`: lỗi ETL dự kiến.

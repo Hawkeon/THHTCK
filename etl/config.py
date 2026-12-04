@@ -16,6 +16,16 @@ from .errors import ConfigError
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "etl.yaml"
 
+# Scorecard dimensions that can carry a per-dimension minimum threshold.
+DQ_DIMENSIONS = (
+    "completeness",
+    "validity",
+    "uniqueness",
+    "consistency",
+    "timeliness",
+)
+DQ_POLICIES = ("warn", "fail")
+
 
 @dataclass(frozen=True)
 class DbSettings:
@@ -43,6 +53,9 @@ class RuleSettings:
     email_regex: str
 
 
+VALID_BATCH_MODES = ("full", "incremental")
+
+
 @dataclass(frozen=True)
 class Settings:
     db: DbSettings
@@ -53,6 +66,19 @@ class Settings:
     expected_source_columns: tuple[str, ...] | None = None
     dq_warn_below: float | None = None
     dq_fail_below: float | None = None
+    # DQ gate: per-dimension minimums plus the warn|fail policy. Both default
+    # to None/absent, which preserves the pre-gate behaviour (report only).
+    dq_policy: str | None = None
+    dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
+    # ``python -m etl doctor`` free-disk threshold; None means "use the
+    # command's built-in default" (DEFAULT_MIN_FREE_DISK_MB in etl.doctor).
+    doctor_min_free_disk_mb: int | None = None
+    # Late-arrival / overlap window applied to the watermark boundary.
+    # ``0`` keeps the strict ``updated_at > watermark`` rule from the contract.
+    incremental_overlap_seconds: int = 0
+    # Post-load integrity gate. Default false: ``verify`` stays an explicit,
+    # read-only command and the pipeline only enforces it when asked.
+    verify_enabled: bool = False
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -84,6 +110,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     if not isinstance(raw, dict):
         raise ConfigError(f"Config root must be a mapping: {path}")
 
+    doctor_min_free: int | None = None
     try:
         db = DbSettings(
             host=os.getenv("MYSQL_HOST", "127.0.0.1"),
@@ -138,18 +165,102 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             if dq_raw.get("fail_below") is not None
             else None
         )
+
+        policy_raw = dq_raw.get("policy")
+        if policy_raw is None:
+            dq_policy = None
+        else:
+            dq_policy = str(policy_raw).strip().lower()
+            if dq_policy not in DQ_POLICIES:
+                raise ConfigError(
+                    f"dq.policy must be one of {list(DQ_POLICIES)} in {path}"
+                )
+
+        min_raw = dq_raw.get("min_thresholds")
+        if min_raw is None:
+            min_thresholds: tuple[tuple[str, float], ...] | None = None
+        elif not isinstance(min_raw, dict):
+            raise ConfigError(f"dq.min_thresholds must be a mapping in {path}")
+        else:
+            unknown = sorted(set(min_raw) - set(DQ_DIMENSIONS))
+            if unknown:
+                raise ConfigError(
+                    f"Unknown dq.min_thresholds dimension(s) {unknown} in {path}; "
+                    f"expected {list(DQ_DIMENSIONS)}"
+                )
+            parsed: list[tuple[str, float]] = []
+            for name in DQ_DIMENSIONS:
+                if name not in min_raw:
+                    continue
+                value = float(min_raw[name])
+                if not 0.0 <= value <= 1.0:
+                    raise ConfigError(
+                        f"dq.min_thresholds.{name} must be between 0 and 1 "
+                        f"in {path}, got {value}"
+                    )
+                parsed.append((name, value))
+            min_thresholds = tuple(parsed)
+
+        doctor_raw = raw.get("doctor") or {}
+        if not isinstance(doctor_raw, dict):
+            raise ConfigError(f"doctor section must be a mapping in {path}")
+        min_free_raw = doctor_raw.get("min_free_disk_mb")
+        doctor_min_free = (
+            int(min_free_raw) if min_free_raw is not None else None
+        )
+        if doctor_min_free is not None and doctor_min_free < 0:
+            raise ConfigError(
+                f"doctor.min_free_disk_mb must be >= 0 in {path}, "
+                f"got {doctor_min_free}"
+            )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
+    verify_raw = raw.get("verify") or {}
+    if not isinstance(verify_raw, dict):
+        raise ConfigError(f"verify section must be a mapping in {path}")
+    verify_enabled_raw = verify_raw.get("enabled", False)
+    if not isinstance(verify_enabled_raw, bool):
+        raise ConfigError(f"verify.enabled must be a boolean in {path}")
+
     batch_raw = raw.get("batch", {}) or {}
+    if not isinstance(batch_raw, dict):
+        raise ConfigError(f"batch section must be a mapping in {path}")
+    batch_mode = str(batch_raw.get("mode", "full")).strip().lower()
+    if batch_mode not in VALID_BATCH_MODES:
+        raise ConfigError(
+            f"batch.mode must be one of {list(VALID_BATCH_MODES)} in {path}, "
+            f"got {batch_mode!r}"
+        )
+
+    incremental_raw = raw.get("incremental", {}) or {}
+    if not isinstance(incremental_raw, dict):
+        raise ConfigError(f"incremental section must be a mapping in {path}")
+    try:
+        overlap_seconds = int(incremental_raw.get("overlap_seconds", 0))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(
+            f"incremental.overlap_seconds must be an integer in {path}: {exc}"
+        ) from exc
+    if overlap_seconds < 0:
+        raise ConfigError(
+            f"incremental.overlap_seconds must be >= 0 in {path}, "
+            f"got {overlap_seconds}"
+        )
+
     return Settings(
         db=db,
         paths=paths,
         rules=rules,
-        batch_mode=str(batch_raw.get("mode", "full")),
+        batch_mode=batch_mode,
         expected_source_columns=expected_columns,
         dq_warn_below=warn_below,
         dq_fail_below=fail_below,
+        dq_policy=dq_policy,
+        dq_min_thresholds=min_thresholds,
+        doctor_min_free_disk_mb=doctor_min_free,
+        incremental_overlap_seconds=overlap_seconds,
+        verify_enabled=verify_enabled_raw,
     )
 
 

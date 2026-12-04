@@ -7,6 +7,9 @@ import sys
 from collections.abc import Sequence
 
 from .config import load_settings
+from .doctor import render_json as render_doctor_json
+from .doctor import render_text as render_doctor_text
+from .doctor import run_doctor
 from .errors import ETLError, RuleError
 from .logging import configure_logging, get_logger
 from .pipeline import CHAOS_MODES, run
@@ -17,6 +20,7 @@ from .trace import (
     trace_payment,
     trace_student,
 )
+from .verify import render_verify_json, render_verify_text, verify_batch
 
 
 def _configure_stdout_utf8() -> None:
@@ -76,6 +80,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Inject one deterministic failure scenario (spec 5.3)",
     )
+    run_parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help=(
+            "Extract only rows newer than the durable per-source watermark. "
+            "Without a watermark (first run) this behaves as a full snapshot."
+        ),
+    )
 
     trace_parser = subparsers.add_parser(
         "trace", help="Trace one record across batches (read-only)"
@@ -101,6 +113,39 @@ def build_parser() -> argparse.ArgumentParser:
     )
     trend_parser.add_argument("--last", type=int, default=None)
     trend_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="Read-only preflight: settings, MySQL, schema, grants, disk, artifacts",
+    )
+    doctor_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Machine-readable report (no secret values)",
+    )
+    doctor_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+    doctor_parser.add_argument(
+        "--min-free-mb",
+        type=_non_negative_int,
+        default=None,
+        metavar="MB",
+        help=(
+            "Override the free-disk threshold for the artifacts volume "
+            "(default: doctor.min_free_disk_mb in config/etl.yaml)"
+        ),
+    )
+
+    verify_parser = subparsers.add_parser(
+        "verify",
+        help="Read-only post-load integrity checks (exit 1 when any fails)",
+    )
+    verify_parser.add_argument(
+        "--batch",
+        default=None,
+        help="batch id to verify (default: most recent batch in etl_batch)",
+    )
+    verify_parser.add_argument("--json", action="store_true")
+    verify_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
     return parser
 
 
@@ -118,6 +163,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 settings=settings,
                 dry_run=args.dry_run,
                 chaos=args.chaos,
+                # None lets batch.mode from config decide; the flag forces it.
+                incremental=True if args.incremental else None,
             )
         if args.command == "trace":
             settings = load_settings(args.config)
@@ -133,6 +180,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else render_trace_text(result)
             )
             return 0 if result["found"] else 1
+        if args.command == "doctor":
+            report = run_doctor(args.config, min_free_mb=args.min_free_mb)
+            print(
+                render_doctor_json(report)
+                if args.json
+                else render_doctor_text(report)
+            )
+            return report.exit_code
+        if args.command == "verify":
+            settings = load_settings(args.config)
+            report = verify_batch(args.batch, settings)
+            print(
+                render_verify_json(report)
+                if args.json
+                else render_verify_text(report)
+            )
+            return 0 if report.passed else 1
         if args.command == "dq-trend":
             settings = load_settings(args.config)
             # Stream B owns etl.dq.render_dq_trend. Import lazily so this CLI

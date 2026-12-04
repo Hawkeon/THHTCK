@@ -45,7 +45,7 @@ mọi bước ──► etl_batch + artifacts + dq_report
 |---|---|
 | `stg_sinh_vien` | Dữ liệu CSV thô |
 | `stg_thanh_toan` | Dữ liệu MySQL thô |
-| `dim_sinh_vien` | Sinh viên đã chuẩn hóa |
+| `dim_sinh_vien` | Sinh viên đã chuẩn hóa, SCD Type 2 (mỗi `ma_sv` có lịch sử phiên bản) |
 | `fact_thanh_toan` | Giao dịch đã chuẩn hóa |
 | `etl_batch` | Audit từng lần chạy |
 | `etl_reject` | Audit bản ghi bị loại/skip |
@@ -55,11 +55,11 @@ mọi bước ──► etl_batch + artifacts + dq_report
 
 | Đối tượng | Business key | Surrogate key |
 |---|---|---|
-| Sinh viên | `ma_sv` (`^SV\d{3}$`) | `student_sk` |
+| Sinh viên | `ma_sv` (`^SV\d{3}$`) | `student_sk` (mỗi phiên bản một giá trị) |
 | Giao dịch | `ma_giao_dich` (`^GD\d{6}$`) | `payment_sk` |
 
-- Unique index trên business key là chốt chặn cuối cùng.
-- `fact_thanh_toan.student_sk` là FK tới `dim_sinh_vien.student_sk`.
+- `dim_sinh_vien` là SCD2: unique `(ma_sv, version)`; mỗi `ma_sv` có **đúng một** phiên bản mở (`is_current = 1`, `valid_to IS NULL`) do `load_students` bảo đảm và test kiểm chứng. Cột: `valid_from DATETIME(6) NOT NULL`, `valid_to DATETIME(6) NULL`, `is_current TINYINT(1)`, `version INT` (bắt đầu từ 1).
+- `fact_thanh_toan.student_sk` là FK tới `dim_sinh_vien.student_sk` và trỏ tới phiên bản dimension đúng ngày thanh toán (xem §10.6).
 - `etl_reject.batch_id` là FK tới `etl_batch.batch_id`.
 
 ---
@@ -276,7 +276,7 @@ def run(
 - `extract_*` trả số dòng đã insert vào staging.
 - `transform_*` trả `TransformResult` đã `finalize()`.
 - `load_rejects` trả số dòng đã ghi.
-- `load_*` trả `LoadStats`.
+- `load_*` trả `LoadStats`. Với `dim_sinh_vien` SCD2, số liệu tính theo **phiên bản**: `inserted` = phiên bản 1 của một `ma_sv` mới, `updated` = một phiên bản mới thay phiên bản đang mở, `skipped` = không ghi phiên bản nào (stale/equal, hoặc timestamp mới hơn nhưng thuộc tính không đổi).
 - `run` trả `0` thành công, `1` thất bại.
 - `since=None` là full snapshot; khi có `since`, extract chỉ lấy dòng có `updated_at > since` (xem §7.1).
 - `finish_batch(..., watermarks=...)` chỉ hợp lệ với `status="SUCCESS"`; batch row và watermark commit trong cùng một transaction.
@@ -316,6 +316,8 @@ Mỗi nguồn có một dòng trong `etl_watermark`:
 | `payments` | `payment_db.thanh_toan` | `MAX(updated_at)` của slice đã extract trong batch `SUCCESS` gần nhất |
 
 > Volume cũ tạo trước tính năng này cần chạy một lần `sql/warehouse/02_incremental.sql` (thêm giá trị `INCREMENTAL` cho `chk_batch_run_mode` và bảng `etl_watermark`). Volume mới đã có sẵn trong `01_schema.sql`.
+>
+> Volume cũ tạo trước SCD2 cần chạy thêm một lần `sql/warehouse/02_scd2.sql` (thêm `valid_from`/`valid_to`/`is_current`/`version`, backfill các dòng SCD1 thành phiên bản 1 đang mở, thay `UNIQUE(ma_sv)` bằng `UNIQUE(ma_sv, version)`). Script idempotent, không xoá dữ liệu; volume mới đã có sẵn layout SCD2 từ `01_schema.sql`.
 
 Quy tắc:
 
@@ -393,12 +395,14 @@ Quy tắc:
 - Giữ bản đầu tiên; các bản còn lại tạo `RejectRecord` với `rule_code=DUPLICATE`, `disposition=SUPERSEDED`.
 - Nếu `source_updated_at` null: dùng `row_no` làm tie-breaker; ghi rõ trong lý do.
 
-### 10.3. Stale
+### 10.3. Stale và SCD2
 
-- Khi load, nếu `source_updated_at` của bản mới **nhỏ hơn hoặc bằng** bản đã có trong đích:
-  - Không ghi đè.
+- Khi load, nếu `source_updated_at` của bản mới **nhỏ hơn hoặc bằng** `source_updated_at` của phiên bản đang mở trong đích:
+  - Không ghi đè, không tạo phiên bản mới.
   - `LoadStats.skipped += 1`.
   - Ghi `etl_reject` với `STALE_RECORD` / `SKIPPED` nếu C có ngữ cảnh batch.
+- Nếu timestamp mới hơn nhưng `ho_ten`, `ngay_sinh`, `email`, `lop`, `khoa` **không đổi**: bỏ qua, `LoadStats.skipped += 1`, **không** ghi `STALE_RECORD` (dữ liệu không stale, chỉ không có gì để version).
+- Nếu timestamp mới hơn và có ít nhất một thuộc tính đổi: đóng phiên bản đang mở và mở phiên bản kế tiếp (xem §10.6).
 
 ### 10.4. Orphan
 
@@ -413,6 +417,28 @@ Quy tắc:
 |---|---|
 | CSV | `ma_sv`, `ho_ten`, `ngay_sinh`, `updated_at` |
 | MySQL | `ma_giao_dich`, `ma_sv`, `so_tien`, `ngay_thanh_toan`, `hoc_ky`, `trang_thai`, `updated_at` |
+
+### 10.6. SCD Type 2 cho `dim_sinh_vien`
+
+**Cột:** `student_sk` (surrogate, PK, mỗi phiên bản một giá trị), `ma_sv` (business key), các thuộc tính `ho_ten`/`ngay_sinh`/`email`/`lop`/`khoa`, `source_updated_at`, `valid_from`, `valid_to`, `is_current`, `version`, `etl_batch_id`, `updated_at`.
+
+**Quy tắc version (do `load_students`):**
+
+1. `ma_sv` chưa có trong dim → insert `version = 1`, `valid_from = source_updated_at` (nếu NULL thì dùng thời điểm load), `valid_to = NULL`, `is_current = 1`.
+2. `source_updated_at` mới **lớn hơn** timestamp của phiên bản mở và thuộc tính đổi → đóng phiên bản cũ: `valid_to = source_updated_at` của bản mới, `is_current = 0`; insert phiên bản mới với `version = max(version) + 1`, `valid_from = valid_to` của bản cũ, `valid_to = NULL`, `is_current = 1`.
+3. Khoảng hiệu lực là **half-open**: `valid_from <= t < valid_to`; phiên bản mở (`valid_to IS NULL`) phủ mọi thời điểm sau `valid_from`.
+4. Nếu timestamp mới không lớn hơn `valid_from` đang lưu (trường hợp bản đầu có `source_updated_at` NULL), transition được kẹp về `valid_from + 1 microsecond` để không tạo khoảng nghịch.
+5. Replay cùng snapshot (timestamp bằng nhau) → 0 phiên bản mới; mọi bản ghi tính `skipped`/`STALE_RECORD` như §10.3.
+6. Bất biến: mỗi `ma_sv` có đúng một phiên bản mở; `LoadStats` đếm theo phiên bản (xem §6).
+
+**Resolve `fact_thanh_toan.student_sk` theo ngày thanh toán (do `load_payments`):**
+
+- Chọn phiên bản có `valid_from <= ngay_thanh_toan < valid_to`; `valid_to IS NULL` phủ các ngày sau đó. `ngay_thanh_toan` là DATE nên được so ở `00:00:00`.
+- Fallback xác định khi không có phiên bản nào phủ ngày:
+  - ngày trước phiên bản sớm nhất → chọn phiên bản sớm nhất;
+  - ngày sau phiên bản muộn nhất nhưng không có bản mở (dữ liệu bất thường) → chọn phiên bản muộn nhất.
+  - Tie-break: `version`, rồi `student_sk`.
+- Payment được insert/update sẽ luôn ghi `student_sk` đã resolve; payment stale/equal bị skip theo §10.3 nên `student_sk` cũ (đúng as-of tại thời điểm load trước) được giữ nguyên.
 
 ---
 

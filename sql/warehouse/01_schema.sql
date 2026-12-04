@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS stg_thanh_toan (
   KEY idx_stg_tt_batch (batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- SCD Type 2 history. One row per student version; ``ma_sv`` is the business
+-- key and ``student_sk`` stays the surrogate key referenced by the fact table.
+-- Exactly one open version per ``ma_sv`` (``is_current = 1``, ``valid_to``
+-- NULL) is maintained by ``etl.load.load_students`` and asserted by the tests.
 CREATE TABLE IF NOT EXISTS dim_sinh_vien (
   student_sk BIGINT NOT NULL AUTO_INCREMENT,
   ma_sv VARCHAR(10) NOT NULL,
@@ -53,11 +57,20 @@ CREATE TABLE IF NOT EXISTS dim_sinh_vien (
   lop VARCHAR(20) NULL,
   khoa VARCHAR(100) NULL,
   source_updated_at DATETIME NULL,
+  valid_from DATETIME(6) NOT NULL,
+  valid_to DATETIME(6) NULL,
+  is_current TINYINT(1) NOT NULL DEFAULT 1,
+  version INT NOT NULL DEFAULT 1,
   etl_batch_id CHAR(36) NOT NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (student_sk),
-  UNIQUE KEY uq_dim_sv_ma_sv (ma_sv),
-  KEY idx_dim_sv_source_updated (source_updated_at)
+  UNIQUE KEY uq_dim_sv_ma_sv_version (ma_sv, version),
+  KEY idx_dim_sv_ma_sv_current (ma_sv, is_current),
+  KEY idx_dim_sv_validity (ma_sv, valid_from, valid_to),
+  KEY idx_dim_sv_source_updated (source_updated_at),
+  CONSTRAINT chk_dim_sv_version CHECK (version >= 1),
+  CONSTRAINT chk_dim_sv_is_current CHECK (is_current IN (0, 1)),
+  CONSTRAINT chk_dim_sv_open_has_no_end CHECK (is_current = 0 OR valid_to IS NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fact_thanh_toan (

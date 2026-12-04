@@ -19,8 +19,9 @@ import pymysql
 from .config import Settings, get_settings
 from .csv_utils import pad_cells, parse_record, split_records
 from .db import source_connection, target_connection, transaction
-from .errors import ConfigError, ExtractError
+from .errors import ConfigError, ExtractError, RuleError
 from .logging import get_logger
+from .rules import parse_datetime
 
 STUDENT_HEADER = (
     "ma_sv",
@@ -59,6 +60,44 @@ INSERT INTO stg_thanh_toan (
 
 def _resolve_settings(settings: Settings | None) -> Settings:
     return settings if settings is not None else get_settings()
+
+
+def parse_updated_at(value: Any, settings: Settings) -> datetime | None:
+    """Parse a raw ``updated_at`` value, returning ``None`` when unusable.
+
+    Incremental extraction must never silently drop a row just because its
+    timestamp is malformed. Callers treat ``None`` as "include in the slice"
+    (so transform can reject or load it) and exclude it from the watermark.
+    """
+    try:
+        return parse_datetime(value, settings.rules.date_formats)
+    except RuleError:
+        return None
+
+
+def _student_record_in_slice(
+    record: dict[str, Any],
+    since: datetime | None,
+    settings: Settings,
+) -> bool:
+    """Strict watermark filter for the CSV source.
+
+    ``since is None`` means full snapshot. A row whose ``updated_at`` cannot be
+    parsed is always kept: losing it would be worse than re-processing it.
+    """
+    if since is None:
+        return True
+    updated_at = parse_updated_at(record.get("updated_at"), settings)
+    return updated_at is None or updated_at > since
+
+
+def _write_student_slice(path: Path, records: list[dict[str, Any]]) -> None:
+    """Write only the extracted CSV slice to landing, preserving raw lines."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(",".join(STUDENT_HEADER) + "\n")
+        for record in records:
+            handle.write(str(record["raw_line"]) + "\n")
 
 
 def _landing_path(settings: Settings, batch_id: str, filename: str) -> Path:
@@ -132,8 +171,17 @@ def _parse_student_csv(
     return raw_bytes, digest, records
 
 
-def extract_students(batch_id: str, settings: Settings | None = None) -> int:
+def extract_students(
+    batch_id: str,
+    settings: Settings | None = None,
+    *,
+    since: datetime | None = None,
+) -> int:
     """Read data/raw/sinh_vien.csv, copy to landing, insert raw rows into stg_sinh_vien.
+
+    ``since`` enables incremental extraction: only records whose ``updated_at``
+    is strictly newer than the watermark are staged (a malformed timestamp is
+    kept so it can still be audited). ``None`` keeps the full snapshot.
 
     Returns the number of rows inserted into staging.
     Raises ExtractError on fatal source problems (bad header, unreadable file)
@@ -143,11 +191,19 @@ def extract_students(batch_id: str, settings: Settings | None = None) -> int:
     logger = get_logger(__name__)
     source_path = settings.paths.student_csv
 
-    raw_bytes, digest, records = _parse_student_csv(source_path)
+    raw_bytes, digest, all_records = _parse_student_csv(source_path)
+    records = [
+        record
+        for record in all_records
+        if _student_record_in_slice(record, since, settings)
+    ]
 
     landing = _landing_path(settings, batch_id, "students.csv")
     landing.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source_path, landing)
+    if since is None:
+        shutil.copyfile(source_path, landing)
+    else:
+        _write_student_slice(landing, records)
 
     params = [
         (
@@ -257,15 +313,26 @@ def _serialize_value(value: Any) -> Any:
     return value
 
 
-def _fetch_payment_records(settings: Settings) -> list[dict[str, Any]]:
-    """Read every row from payment_db.thanh_toan in insertion order."""
+def _fetch_payment_records(
+    settings: Settings,
+    since: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Read payment_db.thanh_toan in insertion order.
+
+    ``since`` applies the strict watermark filter ``updated_at > since`` for
+    incremental extraction; ``None`` reads the full snapshot.
+    """
     columns = ", ".join(PAYMENT_SOURCE_COLUMNS)
+    sql = f"SELECT {columns} FROM thanh_toan"
+    parameters: tuple[Any, ...] = ()
+    if since is not None:
+        sql += " WHERE updated_at > %s"
+        parameters = (since,)
+    sql += " ORDER BY id"
     try:
         with source_connection(settings) as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    f"SELECT {columns} FROM thanh_toan ORDER BY id"
-                )
+                cursor.execute(sql, parameters)
                 raw_rows = cursor.fetchall()
     except ConfigError as exc:
         raise ExtractError(f"DB_UNAVAILABLE: {exc}") from exc
@@ -289,8 +356,16 @@ def _write_payments_jsonl(records: list[dict[str, Any]], landing: Path) -> None:
             )
 
 
-def extract_payments(batch_id: str, settings: Settings | None = None) -> int:
+def extract_payments(
+    batch_id: str,
+    settings: Settings | None = None,
+    *,
+    since: datetime | None = None,
+) -> int:
     """Read MySQL payment_db.thanh_toan, copy to landing, insert raw rows into stg_thanh_toan.
+
+    ``since`` enables incremental extraction with the strict predicate
+    ``updated_at > since``; ``None`` keeps the full snapshot.
 
     Returns the number of rows inserted into staging.
     Raises ExtractError when the source database is unavailable or unreadable.
@@ -301,7 +376,7 @@ def extract_payments(batch_id: str, settings: Settings | None = None) -> int:
     # Fatal drift check: before any fetch, landing write or staging insert.
     verify_source_schema(settings)
 
-    records = _fetch_payment_records(settings)
+    records = _fetch_payment_records(settings, since)
 
     landing = _landing_path(settings, batch_id, "payments.jsonl")
     _write_payments_jsonl(records, landing)

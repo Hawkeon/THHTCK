@@ -42,6 +42,14 @@ from .models import (
 )
 from .retry import retry_transient
 from .transform import transform_payments, transform_students
+from .watermark import (
+    PAYMENTS_SOURCE,
+    STUDENTS_SOURCE,
+    batch_source_maxima,
+    effective_since,
+    ensure_watermark_table,
+    read_watermarks,
+)
 
 # Default column order for rejects.csv; extra keys returned by B are appended.
 _REJECT_CSV_FIELDS = ("source", "row_no", "rule_code", "reason", "disposition", "raw")
@@ -246,8 +254,15 @@ def run(
     settings: Settings | None = None,
     dry_run: bool = False,
     chaos: str | None = None,
+    incremental: bool | None = None,
 ) -> int:
-    """Run the full ETL pipeline.
+    """Run the ETL pipeline.
+
+    ``incremental``: ``None`` follows ``batch.mode`` from config, ``True``
+    forces incremental extraction, ``False`` forces the full snapshot. In
+    incremental mode a source with no durable watermark (first run) still does
+    a full snapshot. The watermark is advanced atomically with the SUCCESS
+    batch transition only; a FAILED or rolled-back batch never moves it.
 
     Steps:
       1. create batch (RUNNING) and the per-run artifact directory
@@ -274,13 +289,15 @@ def run(
         )
 
     resolved = settings or get_settings()
+    if incremental is None:
+        incremental = resolved.batch_mode == "incremental"
     batch_id = str(uuid.uuid4())
     set_batch_id(batch_id)
 
     artifacts_dir = resolved.paths.artifacts_dir / f"run_{batch_id}"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     logger = configure_logging(log_file=artifacts_dir / "etl.log")
-    run_mode = "DRY_RUN" if dry_run else "FULL"
+    run_mode = "DRY_RUN" if dry_run else ("INCREMENTAL" if incremental else "FULL")
     logger.info("Pipeline start: batch=%s mode=%s", batch_id, run_mode)
     if chaos:
         logger.info("Chaos scenario: %s", chaos)
@@ -310,6 +327,34 @@ def run(
                 settings=resolved,
             ),
         )
+        _retry(
+            resolved,
+            "ensure watermark table",
+            lambda: ensure_watermark_table(resolved),
+        )
+
+        student_since = None
+        payment_since = None
+        if incremental:
+            watermarks = _retry(
+                resolved,
+                "read watermarks",
+                lambda: read_watermarks(resolved),
+            )
+            overlap = resolved.incremental_overlap_seconds
+            student_since = effective_since(
+                watermarks, STUDENTS_SOURCE, overlap
+            )
+            payment_since = effective_since(watermarks, PAYMENTS_SOURCE, overlap)
+            logger.info(
+                "Incremental watermarks: students=%s payments=%s "
+                "overlap_seconds=%d -> since students=%s payments=%s",
+                watermarks[STUDENTS_SOURCE],
+                watermarks[PAYMENTS_SOURCE],
+                overlap,
+                student_since,
+                payment_since,
+            )
 
         student_settings = resolved
         if chaos == "bad_header":
@@ -322,7 +367,9 @@ def run(
         extracted_students = _retry(
             resolved,
             "extract students",
-            lambda: extract_students(batch_id, student_settings),
+            lambda: extract_students(
+                batch_id, student_settings, since=student_since
+            ),
         )
 
         if chaos == "source_down":
@@ -337,13 +384,17 @@ def run(
             extracted_payments = _retry(
                 resolved,
                 "extract payments",
-                lambda: extract_payments(batch_id, chaos_settings),
+                lambda: extract_payments(
+                    batch_id, chaos_settings, since=payment_since
+                ),
             )
         else:
             extracted_payments = _retry(
                 resolved,
                 "extract payments",
-                lambda: extract_payments(batch_id, resolved),
+                lambda: extract_payments(
+                    batch_id, resolved, since=payment_since
+                ),
             )
 
         student_result = _retry(
@@ -489,20 +540,39 @@ def run(
                 settings=resolved,
             ),
         )
+        # Watermarks are computed from this batch's staging slice and written
+        # in the same transaction as status=SUCCESS. A dry run never advances
+        # them because it did not load the warehouse.
+        new_watermarks = (
+            None
+            if dry_run
+            else _retry(
+                resolved,
+                "read batch source maxima",
+                lambda: batch_source_maxima(batch_id, resolved),
+            )
+        )
         _retry(
             resolved,
             "finish batch",
-            lambda: finish_batch(batch_id, "SUCCESS", settings=resolved),
+            lambda: finish_batch(
+                batch_id,
+                "SUCCESS",
+                settings=resolved,
+                watermarks=new_watermarks,
+            ),
         )
         logger.info(
-            "Pipeline finished: batch=%s status=SUCCESS rejects=%d "
-            "(transform=%d stale=%d) students=%s payments=%s",
+            "Pipeline finished: batch=%s status=SUCCESS mode=%s rejects=%d "
+            "(transform=%d stale=%d) students=%s payments=%s watermarks=%s",
             batch_id,
+            run_mode,
             len(all_reject_rows),
             written_rejects,
             len(stale_rejects),
             load_stats["students"],
             load_stats["payments"],
+            new_watermarks,
         )
         return 0
 

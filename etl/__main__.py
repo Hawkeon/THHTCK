@@ -76,6 +76,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Inject one deterministic failure scenario (spec 5.3)",
     )
+    run_parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help=(
+            "Extract only rows newer than the durable per-source watermark. "
+            "Without a watermark (first run) this behaves as a full snapshot."
+        ),
+    )
 
     trace_parser = subparsers.add_parser(
         "trace", help="Trace one record across batches (read-only)"
@@ -118,6 +126,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 settings=settings,
                 dry_run=args.dry_run,
                 chaos=args.chaos,
+                # None lets batch.mode from config decide; the flag forces it.
+                incremental=True if args.incremental else None,
             )
         if args.command == "trace":
             settings = load_settings(args.config)

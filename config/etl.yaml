@@ -14,6 +14,7 @@ rules:
   email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 batch:
+  # full (default) or incremental. CLI --incremental overrides this.
   mode: full
 
 # Concurrent runs are refused via one MySQL advisory lock. GET_LOCK waits
@@ -28,6 +29,12 @@ retry:
   attempts: 3
   base_delay_seconds: 0.2
   max_delay_seconds: 5.0
+
+incremental:
+  # Optional late-arrival window in seconds. 0 keeps the strict
+  # updated_at > watermark boundary; a positive value re-extracts rows inside
+  # the overlap window (the idempotent load de-duplicates them).
+  overlap_seconds: 0
 
 source:
   expected_columns:

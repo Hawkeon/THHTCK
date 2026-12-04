@@ -52,6 +52,7 @@ _TABLES = (
     "stg_thanh_toan",
     "stg_sinh_vien",
     "etl_batch",
+    "etl_watermark",
 )
 
 

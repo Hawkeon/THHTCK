@@ -12,6 +12,9 @@ from collections.abc import Iterable
 
 # Stable error code surfaced in etl_batch.error_message when the DQ gate fails.
 DQ_THRESHOLD_EXCEEDED = "DQ_THRESHOLD_EXCEEDED"
+# Stable error code surfaced in etl_batch.error_message when post-load
+# verification fails under ``verify.enabled: true``.
+VERIFICATION_FAILED = "VERIFY_FAILED"
 
 # Stable codes for concurrency and transient-DB handling. These end up in
 # etl_batch.error_message so operators can key alerts off them.
@@ -92,6 +95,24 @@ class RetryExhaustedError(ETLError):
         super().__init__(
             f"{TRANSIENT_DB_RETRY_EXHAUSTED}: {label} failed after "
             f"{attempts} attempt(s): {last_error}"
+        )
+
+
+class VerificationError(ETLError):
+    """Post-load integrity verification failed.
+
+    ``str(exc)`` starts with ``VERIFY_FAILED`` so the batch error_message
+    carries a stable code even when the failing check list changes.
+    """
+
+    code = VERIFICATION_FAILED
+
+    def __init__(self, batch_id: str, failed_checks: Iterable[str]) -> None:
+        self.batch_id = batch_id
+        self.failed_checks = tuple(failed_checks)
+        detail = ", ".join(self.failed_checks) or "unknown check"
+        super().__init__(
+            f"{VERIFICATION_FAILED}: batch {batch_id} failed checks: {detail}"
         )
 
 

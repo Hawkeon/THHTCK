@@ -22,7 +22,8 @@ Transaction ownership:
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -35,6 +36,11 @@ from .logging import get_logger
 from .models import LoadStats, PaymentCanonical, RejectRecord, StudentCanonical
 
 logger = get_logger(__name__)
+
+# Rows per executemany round trip. Small enough to stay well under
+# max_allowed_packet for the widest row (payments), large enough that a
+# 100k-row load is a couple of dozen round trips instead of 100k.
+_BATCH_SIZE = 1000
 
 _REJECT_INSERT_SQL = """
     INSERT INTO etl_reject
@@ -292,6 +298,27 @@ def _fetch_payment_versions(connection: Any) -> dict[str, datetime | None]:
         }
 
 
+def _student_insert_row(
+    student: StudentCanonical,
+    batch_id: str,
+    *,
+    valid_from: datetime,
+    version: int,
+) -> tuple[Any, ...]:
+    return (
+        student.ma_sv,
+        student.ho_ten,
+        student.ngay_sinh,
+        student.email,
+        student.lop,
+        student.khoa,
+        student.source_updated_at,
+        valid_from,
+        version,
+        batch_id,
+    )
+
+
 def _student_version_row(
     student: StudentCanonical,
     *,
@@ -299,7 +326,7 @@ def _student_version_row(
     valid_from: datetime,
     version: int,
 ) -> dict[str, Any]:
-    """In-memory image of the row just written, for the rest of this batch."""
+    """In-memory image of the row just written, for repeated keys in a batch."""
     row: dict[str, Any] = {
         "student_sk": student_sk,
         "ma_sv": student.ma_sv,
@@ -309,35 +336,10 @@ def _student_version_row(
         "is_current": 1,
         "version": version,
     }
-    row.update({attribute: getattr(student, attribute) for attribute in _STUDENT_ATTRIBUTES})
+    row.update(
+        {attribute: getattr(student, attribute) for attribute in _STUDENT_ATTRIBUTES}
+    )
     return row
-
-
-def _insert_student_version(
-    connection: Any,
-    student: StudentCanonical,
-    batch_id: str,
-    *,
-    valid_from: datetime,
-    version: int,
-) -> int:
-    with connection.cursor() as cursor:
-        cursor.execute(
-            _STUDENT_INSERT_SQL,
-            (
-                student.ma_sv,
-                student.ho_ten,
-                student.ngay_sinh,
-                student.email,
-                student.lop,
-                student.khoa,
-                student.source_updated_at,
-                valid_from,
-                version,
-                batch_id,
-            ),
-        )
-        return int(cursor.lastrowid or 0)
 
 
 def _close_student_version(
@@ -355,23 +357,102 @@ def _close_student_version(
             )
 
 
-def _apply_students(
+def _insert_student_version(
+    connection: Any,
+    student: StudentCanonical,
+    batch_id: str,
+    *,
+    valid_from: datetime,
+    version: int,
+) -> int:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            _STUDENT_INSERT_SQL,
+            _student_insert_row(
+                student,
+                batch_id,
+                valid_from=valid_from,
+                version=version,
+            ),
+        )
+        return int(cursor.lastrowid or 0)
+
+
+def _payment_insert_row(
+    payment: PaymentCanonical,
+    student_sk: int,
+    batch_id: str,
+) -> tuple[Any, ...]:
+    return (
+        payment.ma_giao_dich,
+        student_sk,
+        payment.so_tien,
+        payment.ngay_thanh_toan,
+        payment.hoc_ky,
+        payment.trang_thai,
+        payment.source_updated_at,
+        batch_id,
+    )
+
+
+def _payment_update_row(
+    payment: PaymentCanonical,
+    student_sk: int,
+    batch_id: str,
+) -> tuple[Any, ...]:
+    return (
+        student_sk,
+        payment.so_tien,
+        payment.ngay_thanh_toan,
+        payment.hoc_ky,
+        payment.trang_thai,
+        payment.source_updated_at,
+        batch_id,
+        payment.ma_giao_dich,
+    )
+
+
+def _executemany_chunks(
+    connection: Any,
+    sql: str,
+    rows: Sequence[tuple[Any, ...]],
+) -> None:
+    """Run ``rows`` through executemany in bounded chunks."""
+    for start in range(0, len(rows), _BATCH_SIZE):
+        chunk = rows[start : start + _BATCH_SIZE]
+        with connection.cursor() as cursor:
+            cursor.executemany(sql, chunk)
+
+
+def _execute_repeated_updates(
+    connection: Any,
+    sql: str,
+    rows: Iterable[tuple[Any, ...]],
+) -> None:
+    """Preserve per-key operation order for keys repeated in one input list.
+
+    The transform layer deduplicates business keys, so this path is only for
+    direct callers that pass the same key twice: those updates must run in
+    input order after the bulk insert of the first occurrence.
+    """
+    rows = list(rows)
+    if not rows:
+        return
+    with connection.cursor() as cursor:
+        for row in rows:
+            cursor.execute(sql, row)
+
+
+def _apply_students_sequential(
     connection: Any,
     students: list[StudentCanonical],
     batch_id: str,
+    history: dict[str, list[dict[str, Any]]] | None = None,
 ) -> tuple[LoadStats, list[RejectRecord]]:
-    """Apply canonical students to the SCD2 dimension.
-
-    ``LoadStats`` counts versions, not physical rows:
-
-    - ``inserted``: a new business key got its first (version 1) row;
-    - ``updated``: an attribute change closed the open version and inserted
-      the next one;
-    - ``skipped``: nothing was versioned (stale/equal timestamp, or a newer
-      timestamp with identical attributes).
-    """
+    """Per-row SCD2 load, used for repeated keys and as the bench reference."""
     stats = LoadStats()
-    history = _fetch_student_history(connection)
+    if history is None:
+        history = _fetch_student_history(connection)
     stale_rejects: list[RejectRecord] = []
 
     for student in students:
@@ -398,9 +479,7 @@ def _apply_students(
 
         current = _open_version(versions)
         if current is None:
-            raise LoadError(
-                f"dim_sinh_vien has no open version for {student.ma_sv}"
-            )
+            raise LoadError(f"dim_sinh_vien has no open version for {student.ma_sv}")
 
         existing = current["source_updated_at"]
         if _is_stale(student.source_updated_at, existing):
@@ -416,14 +495,13 @@ def _apply_students(
             continue
 
         if not _attributes_changed(student, current):
-            # Newer timestamp but the same SCD2 attributes: no new version.
             stats.skipped += 1
             continue
 
         incoming = student.source_updated_at
         if incoming is None:
-            # ``_is_stale`` only lets NULL through when the stored timestamp is
-            # also NULL, and that is a skip above; keep this guard defensive.
+            # Defensive: ``_is_stale`` already skips NULL unless the stored
+            # timestamp is NULL too, which is also a skip above.
             stats.skipped += 1
             continue
 
@@ -454,48 +532,90 @@ def _apply_students(
     return stats, stale_rejects
 
 
-def _insert_payment(
+def _apply_students(
     connection: Any,
-    payment: PaymentCanonical,
-    student_sk: int,
+    students: list[StudentCanonical],
     batch_id: str,
-) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute(
-            _PAYMENT_INSERT_SQL,
-            (
-                payment.ma_giao_dich,
-                student_sk,
-                payment.so_tien,
-                payment.ngay_thanh_toan,
-                payment.hoc_ky,
-                payment.trang_thai,
-                payment.source_updated_at,
-                batch_id,
-            ),
-        )
+) -> tuple[LoadStats, list[RejectRecord]]:
+    """Apply canonical students to the SCD2 dimension.
 
+    ``LoadStats`` counts versions, not physical rows:
 
-def _update_payment(
-    connection: Any,
-    payment: PaymentCanonical,
-    student_sk: int,
-    batch_id: str,
-) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute(
-            _PAYMENT_UPDATE_SQL,
-            (
-                student_sk,
-                payment.so_tien,
-                payment.ngay_thanh_toan,
-                payment.hoc_ky,
-                payment.trang_thai,
-                payment.source_updated_at,
+    - ``inserted``: a new business key got its first (version 1) row;
+    - ``updated``: an attribute change closed the open version and inserted
+      the next one;
+    - ``skipped``: nothing was versioned (stale/equal timestamp, or a newer
+      timestamp with identical attributes).
+
+    Unique business keys use chunked ``executemany``. If a direct caller passes
+    the same key twice, the per-row path preserves the order of its versions.
+    """
+    occurrences = Counter(student.ma_sv for student in students)
+    if any(count > 1 for count in occurrences.values()):
+        return _apply_students_sequential(connection, students, batch_id)
+
+    stats = LoadStats()
+    history = _fetch_student_history(connection)
+    stale_rejects: list[RejectRecord] = []
+    close_rows: list[tuple[Any, ...]] = []
+    insert_rows: list[tuple[Any, ...]] = []
+
+    for student in students:
+        versions = history.get(student.ma_sv)
+        if not versions:
+            valid_from = student.source_updated_at or _load_timestamp()
+            insert_rows.append(
+                _student_insert_row(
+                    student,
+                    batch_id,
+                    valid_from=valid_from,
+                    version=1,
+                )
+            )
+            stats.inserted += 1
+            continue
+
+        current = _open_version(versions)
+        if current is None:
+            raise LoadError(f"dim_sinh_vien has no open version for {student.ma_sv}")
+
+        existing = current["source_updated_at"]
+        if _is_stale(student.source_updated_at, existing):
+            stats.skipped += 1
+            stale_rejects.append(
+                _stale_reject(
+                    source="CSV",
+                    raw=student.model_dump(mode="json"),
+                    incoming=student.source_updated_at,
+                    existing=existing,
+                )
+            )
+            continue
+
+        if not _attributes_changed(student, current):
+            stats.skipped += 1
+            continue
+
+        incoming = student.source_updated_at
+        if incoming is None:
+            stats.skipped += 1
+            continue
+
+        transition = _transition_timestamp(incoming, current["valid_from"])
+        close_rows.append((transition, int(current["student_sk"])))
+        insert_rows.append(
+            _student_insert_row(
+                student,
                 batch_id,
-                payment.ma_giao_dich,
-            ),
+                valid_from=transition,
+                version=max(version["version"] for version in versions) + 1,
+            )
         )
+        stats.updated += 1
+
+    _executemany_chunks(connection, _STUDENT_CLOSE_SQL, close_rows)
+    _executemany_chunks(connection, _STUDENT_INSERT_SQL, insert_rows)
+    return stats, stale_rejects
 
 
 def _apply_payments(
@@ -507,6 +627,11 @@ def _apply_payments(
     versions = _fetch_payment_versions(connection)
     student_history = _fetch_student_history(connection)
     stale_rejects: list[RejectRecord] = []
+    occurrences = Counter(payment.ma_giao_dich for payment in payments)
+
+    insert_rows: list[tuple[Any, ...]] = []
+    update_rows: list[tuple[Any, ...]] = []
+    repeated_update_rows: list[tuple[Any, ...]] = []
 
     for payment in payments:
         student_versions = student_history.get(payment.ma_sv)
@@ -521,7 +646,7 @@ def _apply_payments(
         )
 
         if payment.ma_giao_dich not in versions:
-            _insert_payment(connection, payment, student_sk, batch_id)
+            insert_rows.append(_payment_insert_row(payment, student_sk, batch_id))
             versions[payment.ma_giao_dich] = payment.source_updated_at
             stats.inserted += 1
             continue
@@ -539,10 +664,17 @@ def _apply_payments(
             )
             continue
 
-        _update_payment(connection, payment, student_sk, batch_id)
+        update_row = _payment_update_row(payment, student_sk, batch_id)
+        if occurrences[payment.ma_giao_dich] > 1:
+            repeated_update_rows.append(update_row)
+        else:
+            update_rows.append(update_row)
         versions[payment.ma_giao_dich] = payment.source_updated_at
         stats.updated += 1
 
+    _executemany_chunks(connection, _PAYMENT_INSERT_SQL, insert_rows)
+    _executemany_chunks(connection, _PAYMENT_UPDATE_SQL, update_rows)
+    _execute_repeated_updates(connection, _PAYMENT_UPDATE_SQL, repeated_update_rows)
     return stats, stale_rejects
 
 
@@ -588,8 +720,11 @@ def load_rejects(
 
     resolved = settings or get_settings()
     try:
-        with target_connection(resolved, autocommit=True) as connection:
-            written = _load_rejects_impl(connection, rejects, batch_id)
+        # Its own short transaction (independent of dim/fact), so a transient
+        # retry cannot leave half the reject batch behind.
+        with target_connection(resolved) as connection:
+            with transaction(connection):
+                written = _load_rejects_impl(connection, rejects, batch_id)
     except pymysql.MySQLError as exc:
         raise LoadError(
             f"Failed to write {len(rejects)} reject rows for batch {batch_id}: {exc}"

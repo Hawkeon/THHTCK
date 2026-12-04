@@ -12,7 +12,7 @@ from etl.config import PROJECT_ROOT
 def test_stale_counter_gate_in_real_acceptance_process(tmp_path, case):
     folder=tmp_path/'case'
     env={**os.environ,'MYSQL_PORT':'13319','ETL_CONFIG':str(tmp_path/'ignored.yaml')}
-    process=subprocess.run([sys.executable,'-B',str(PROJECT_ROOT/'tests/acceptance_process_case.py'),case,str(folder)],cwd=PROJECT_ROOT,env=env,capture_output=True,text=True,encoding='utf-8',timeout=60)
+    process=subprocess.run([sys.executable,'-B',str(PROJECT_ROOT/'tests/acceptance_process_case.py'),case,str(folder)],cwd=PROJECT_ROOT,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=60)
     result=json.loads((folder/'result.json').read_text(encoding='utf-8'))
     positive=case in ('control','zero-stale')
     assert result['exit']==process.returncode==(0 if positive else 1),process.stdout+process.stderr

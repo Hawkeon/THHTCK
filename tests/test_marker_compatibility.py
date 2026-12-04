@@ -25,7 +25,7 @@ def test_db_alias_obeys_both_selections(tmp_path, level):
         args = [sys.executable, '-B', '-m', 'pytest', '-c', str(PROJECT_ROOT/'pytest.ini'), str(tmp_path), '-m', selection, '-q', '-o', 'addopts=']
         if collect:
             args.append('--collect-only')
-        result = subprocess.run(args, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(args, cwd=tmp_path, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
         assert result.returncode == 0, result.stdout + result.stderr
         if collect:
             assert 'test_database' in result.stdout and 'test_pure' not in result.stdout

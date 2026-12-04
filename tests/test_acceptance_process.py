@@ -15,7 +15,7 @@ from etl.config import PROJECT_ROOT
 ])
 def test_acceptance_process_exits_for_the_injected_reason(tmp_path,case,gate):
     environment={**os.environ,'MYSQL_PORT':'13319','ETL_CONFIG':str(tmp_path/'ignored-environment.yaml')}
-    process=subprocess.run([sys.executable,'-B',str(PROJECT_ROOT/'tests/acceptance_process_case.py'),case,str(tmp_path/'case')],cwd=PROJECT_ROOT,env=environment,capture_output=True,text=True,encoding='utf-8',timeout=60)
+    process=subprocess.run([sys.executable,'-B',str(PROJECT_ROOT/'tests/acceptance_process_case.py'),case,str(tmp_path/'case')],cwd=PROJECT_ROOT,env=environment,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=60)
     path=tmp_path/'case/result.json'
     assert path.exists(),process.stdout+process.stderr
     result=json.loads(path.read_text(encoding='utf-8'))

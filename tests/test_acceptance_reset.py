@@ -12,7 +12,7 @@ from etl.config import PROJECT_ROOT
 def test_reset_process_contract(tmp_path,case):
     env={**os.environ,'MYSQL_HOST':'127.0.0.1','MYSQL_PORT':'13319','MYSQL_USER':'etl','MYSQL_PASSWORD':'synthetic-secret','SOURCE_DB':'payment_db','TARGET_DB':'edu_dw','ETL_TEST_ISOLATED':'1'}
     folder=tmp_path/'case'
-    process=subprocess.run([sys.executable,'-B',str(PROJECT_ROOT/'tests/reset_process_case.py'),case,str(folder)],cwd=PROJECT_ROOT,env=env,capture_output=True,text=True,encoding='utf-8',timeout=60)
+    process=subprocess.run([sys.executable,'-B',str(PROJECT_ROOT/'tests/reset_process_case.py'),case,str(folder)],cwd=PROJECT_ROOT,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=60)
     assert (folder/'result.json').exists(),process.stdout+process.stderr
     result=json.loads((folder/'result.json').read_text(encoding='utf-8'))
     positive=case in ('no-reset','initial-stopped','changed-uuid','same-uuid')

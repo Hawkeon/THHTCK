@@ -73,6 +73,9 @@ class Settings:
     # Late-arrival / overlap window applied to the watermark boundary.
     # ``0`` keeps the strict ``updated_at > watermark`` rule from the contract.
     incremental_overlap_seconds: int = 0
+    # Post-load integrity gate. Default false: ``verify`` stays an explicit,
+    # read-only command and the pipeline only enforces it when asked.
+    verify_enabled: bool = False
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -196,6 +199,13 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
+    verify_raw = raw.get("verify") or {}
+    if not isinstance(verify_raw, dict):
+        raise ConfigError(f"verify section must be a mapping in {path}")
+    verify_enabled_raw = verify_raw.get("enabled", False)
+    if not isinstance(verify_enabled_raw, bool):
+        raise ConfigError(f"verify.enabled must be a boolean in {path}")
+
     batch_raw = raw.get("batch", {}) or {}
     if not isinstance(batch_raw, dict):
         raise ConfigError(f"batch section must be a mapping in {path}")
@@ -232,6 +242,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
         incremental_overlap_seconds=overlap_seconds,
+        verify_enabled=verify_enabled_raw,
     )
 
 

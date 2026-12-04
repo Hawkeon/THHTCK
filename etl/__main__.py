@@ -17,6 +17,7 @@ from .trace import (
     trace_payment,
     trace_student,
 )
+from .verify import render_verify_json, render_verify_text, verify_batch
 
 
 def _configure_stdout_utf8() -> None:
@@ -109,6 +110,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     trend_parser.add_argument("--last", type=int, default=None)
     trend_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+
+    verify_parser = subparsers.add_parser(
+        "verify",
+        help="Read-only post-load integrity checks (exit 1 when any fails)",
+    )
+    verify_parser.add_argument(
+        "--batch",
+        default=None,
+        help="batch id to verify (default: most recent batch in etl_batch)",
+    )
+    verify_parser.add_argument("--json", action="store_true")
+    verify_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
     return parser
 
 
@@ -143,6 +156,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else render_trace_text(result)
             )
             return 0 if result["found"] else 1
+        if args.command == "verify":
+            settings = load_settings(args.config)
+            report = verify_batch(args.batch, settings)
+            print(
+                render_verify_json(report)
+                if args.json
+                else render_verify_text(report)
+            )
+            return 0 if report.passed else 1
         if args.command == "dq-trend":
             settings = load_settings(args.config)
             # Stream B owns etl.dq.render_dq_trend. Import lazily so this CLI

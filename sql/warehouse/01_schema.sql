@@ -102,7 +102,20 @@ CREATE TABLE IF NOT EXISTS etl_batch (
   CONSTRAINT chk_batch_status
     CHECK (status IN ('RUNNING', 'SUCCESS', 'FAILED')),
   CONSTRAINT chk_batch_run_mode
-    CHECK (run_mode IN ('FULL', 'DRY_RUN'))
+    CHECK (run_mode IN ('FULL', 'DRY_RUN', 'INCREMENTAL'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Durable per-source watermark for incremental extraction (contracts §7.1).
+-- One row per source, advanced only in the SUCCESS transaction of a batch.
+CREATE TABLE IF NOT EXISTS etl_watermark (
+  source_name VARCHAR(50) NOT NULL,
+  watermark_at DATETIME(6) NULL,
+  last_batch_id CHAR(36) NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (source_name),
+  CONSTRAINT chk_watermark_source
+    CHECK (source_name IN ('students', 'payments'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS etl_reject (

@@ -8,6 +8,11 @@ Rules:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
+# Stable error code surfaced in etl_batch.error_message when the DQ gate fails.
+DQ_THRESHOLD_EXCEEDED = "DQ_THRESHOLD_EXCEEDED"
+
 
 class ETLError(Exception):
     """Base class for expected ETL failures."""
@@ -27,6 +32,24 @@ class TransformError(ETLError):
 
 class LoadError(ETLError):
     """Fatal problem while loading the target warehouse."""
+
+
+class DqThresholdError(ETLError):
+    """A DQ dimension fell below its configured minimum under policy=fail.
+
+    ``str(exc)`` always starts with ``DQ_THRESHOLD_EXCEEDED`` so the batch
+    ``error_message`` carries a stable code even when the detail changes.
+    """
+
+    code = DQ_THRESHOLD_EXCEEDED
+
+    def __init__(self, breaches: Iterable[tuple[str, float, float]]) -> None:
+        self.breaches = tuple(breaches)
+        detail = ", ".join(
+            f"{name}={value} < {minimum}"
+            for name, value, minimum in self.breaches
+        )
+        super().__init__(f"{DQ_THRESHOLD_EXCEEDED}: {detail}")
 
 
 class RuleError(Exception):

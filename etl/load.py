@@ -440,8 +440,11 @@ def load_rejects(
 
     resolved = settings or get_settings()
     try:
-        with target_connection(resolved, autocommit=True) as connection:
-            written = _load_rejects_impl(connection, rejects, batch_id)
+        # Its own short transaction (independent of dim/fact), so a transient
+        # retry cannot leave half the reject batch behind.
+        with target_connection(resolved) as connection:
+            with transaction(connection):
+                written = _load_rejects_impl(connection, rejects, batch_id)
     except pymysql.MySQLError as exc:
         raise LoadError(
             f"Failed to write {len(rejects)} reject rows for batch {batch_id}: {exc}"

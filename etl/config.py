@@ -26,6 +26,10 @@ DQ_DIMENSIONS = (
 )
 DQ_POLICIES = ("warn", "fail")
 
+# MySQL advisory lock names are limited to 64 characters.
+DEFAULT_RUN_LOCK_NAME = "etl_pipeline_run"
+MAX_LOCK_NAME_LENGTH = 64
+
 
 @dataclass(frozen=True)
 class DbSettings:
@@ -67,6 +71,14 @@ class Settings:
     # to None/absent, which preserves the pre-gate behaviour (report only).
     dq_policy: str | None = None
     dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
+    # Concurrency: one advisory lock name for every run plus the number of
+    # seconds GET_LOCK waits before refusing a concurrent run.
+    run_lock_name: str = DEFAULT_RUN_LOCK_NAME
+    run_lock_timeout: int = 10
+    # Transient-DB retry policy (1205/1213/2006/2013 only).
+    retry_attempts: int = 3
+    retry_base_delay: float = 0.2
+    retry_max_delay: float = 5.0
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -187,6 +199,38 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
                     )
                 parsed.append((name, value))
             min_thresholds = tuple(parsed)
+
+        retry_raw = raw.get("retry") or {}
+        if not isinstance(retry_raw, dict):
+            raise ConfigError(f"retry section must be a mapping in {path}")
+        retry_attempts = int(retry_raw.get("attempts", 3))
+        retry_base_delay = float(retry_raw.get("base_delay_seconds", 0.2))
+        retry_max_delay = float(retry_raw.get("max_delay_seconds", 5.0))
+        if retry_attempts < 1:
+            raise ConfigError(
+                f"retry.attempts must be >= 1 in {path}, got {retry_attempts}"
+            )
+        if retry_base_delay < 0 or retry_max_delay < 0:
+            raise ConfigError(
+                f"retry delays must be >= 0 in {path}, got "
+                f"base={retry_base_delay}, max={retry_max_delay}"
+            )
+
+        lock_raw = raw.get("lock") or {}
+        if not isinstance(lock_raw, dict):
+            raise ConfigError(f"lock section must be a mapping in {path}")
+        run_lock_name = str(lock_raw.get("name", DEFAULT_RUN_LOCK_NAME)).strip()
+        run_lock_timeout = int(lock_raw.get("timeout_seconds", 10))
+        if not run_lock_name or len(run_lock_name) > MAX_LOCK_NAME_LENGTH:
+            raise ConfigError(
+                f"lock.name must be 1-{MAX_LOCK_NAME_LENGTH} characters in "
+                f"{path}, got {run_lock_name!r}"
+            )
+        if run_lock_timeout < 0:
+            raise ConfigError(
+                f"lock.timeout_seconds must be >= 0 in {path}, "
+                f"got {run_lock_timeout}"
+            )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
@@ -201,6 +245,11 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         dq_fail_below=fail_below,
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
+        run_lock_name=run_lock_name,
+        run_lock_timeout=run_lock_timeout,
+        retry_attempts=retry_attempts,
+        retry_base_delay=retry_base_delay,
+        retry_max_delay=retry_max_delay,
     )
 
 

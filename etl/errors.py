@@ -13,6 +13,11 @@ from collections.abc import Iterable
 # Stable error code surfaced in etl_batch.error_message when the DQ gate fails.
 DQ_THRESHOLD_EXCEEDED = "DQ_THRESHOLD_EXCEEDED"
 
+# Stable codes for concurrency and transient-DB handling. These end up in
+# etl_batch.error_message so operators can key alerts off them.
+RUN_LOCK_UNAVAILABLE = "RUN_LOCK_UNAVAILABLE"
+TRANSIENT_DB_RETRY_EXHAUSTED = "TRANSIENT_DB_RETRY_EXHAUSTED"
+
 
 class ETLError(Exception):
     """Base class for expected ETL failures."""
@@ -50,6 +55,44 @@ class DqThresholdError(ETLError):
             for name, value, minimum in self.breaches
         )
         super().__init__(f"{DQ_THRESHOLD_EXCEEDED}: {detail}")
+
+
+class RunLockError(ETLError):
+    """Another pipeline run already holds the MySQL advisory lock.
+
+    ``str(exc)`` starts with ``RUN_LOCK_UNAVAILABLE`` so the batch
+    ``error_message`` carries a stable code.
+    """
+
+    code = RUN_LOCK_UNAVAILABLE
+
+    def __init__(self, lock_name: str, timeout: int) -> None:
+        self.lock_name = lock_name
+        self.timeout = timeout
+        super().__init__(
+            f"{RUN_LOCK_UNAVAILABLE}: could not acquire MySQL advisory lock "
+            f"{lock_name!r} within {timeout}s; another ETL run is in progress"
+        )
+
+
+class RetryExhaustedError(ETLError):
+    """A transient DB failure survived every configured retry attempt.
+
+    ``str(exc)`` starts with ``TRANSIENT_DB_RETRY_EXHAUSTED`` so the batch
+    ``error_message`` carries a stable code. Non-transient errors are never
+    wrapped in this exception.
+    """
+
+    code = TRANSIENT_DB_RETRY_EXHAUSTED
+
+    def __init__(self, label: str, attempts: int, last_error: BaseException) -> None:
+        self.label = label
+        self.attempts = attempts
+        self.last_error = last_error
+        super().__init__(
+            f"{TRANSIENT_DB_RETRY_EXHAUSTED}: {label} failed after "
+            f"{attempts} attempt(s): {last_error}"
+        )
 
 
 class RuleError(Exception):

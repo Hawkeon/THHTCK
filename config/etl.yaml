@@ -16,6 +16,19 @@ rules:
 batch:
   mode: full
 
+# Concurrent runs are refused via one MySQL advisory lock. GET_LOCK waits
+# timeout_seconds for the holder to finish; 0 refuses immediately.
+lock:
+  name: etl_pipeline_run
+  timeout_seconds: 10
+
+# Only transient MySQL errors (1205/1213/2006/2013) are retried. Backoff is
+# exponential with jitter: min(max_delay, base * 2**(n-1)) scaled to [cap/2, cap].
+retry:
+  attempts: 3
+  base_delay_seconds: 0.2
+  max_delay_seconds: 5.0
+
 source:
   expected_columns:
     - id

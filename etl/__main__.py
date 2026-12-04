@@ -7,6 +7,9 @@ import sys
 from collections.abc import Sequence
 
 from .config import load_settings
+from .doctor import render_json as render_doctor_json
+from .doctor import render_text as render_doctor_text
+from .doctor import run_doctor
 from .errors import ETLError, RuleError
 from .logging import configure_logging, get_logger
 from .pipeline import CHAOS_MODES, run
@@ -111,6 +114,27 @@ def build_parser() -> argparse.ArgumentParser:
     trend_parser.add_argument("--last", type=int, default=None)
     trend_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
 
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="Read-only preflight: settings, MySQL, schema, grants, disk, artifacts",
+    )
+    doctor_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Machine-readable report (no secret values)",
+    )
+    doctor_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+    doctor_parser.add_argument(
+        "--min-free-mb",
+        type=_non_negative_int,
+        default=None,
+        metavar="MB",
+        help=(
+            "Override the free-disk threshold for the artifacts volume "
+            "(default: doctor.min_free_disk_mb in config/etl.yaml)"
+        ),
+    )
+
     verify_parser = subparsers.add_parser(
         "verify",
         help="Read-only post-load integrity checks (exit 1 when any fails)",
@@ -156,6 +180,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else render_trace_text(result)
             )
             return 0 if result["found"] else 1
+        if args.command == "doctor":
+            report = run_doctor(args.config, min_free_mb=args.min_free_mb)
+            print(
+                render_doctor_json(report)
+                if args.json
+                else render_doctor_text(report)
+            )
+            return report.exit_code
         if args.command == "verify":
             settings = load_settings(args.config)
             report = verify_batch(args.batch, settings)

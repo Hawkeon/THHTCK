@@ -31,6 +31,7 @@ from .models import (
     StudentCanonical,
     TransformResult,
 )
+from .timing import StageTimings
 from .transform import transform_payments, transform_students
 
 # Default column order for rejects.csv; extra keys returned by B are appended.
@@ -147,6 +148,25 @@ def run(
 ) -> int:
     """Run the full ETL pipeline.
 
+    Thin wrapper around :func:`_run` that always flushes the opt-in stage
+    timings (``ETL_STAGE_TIMINGS``), including on failure. When the variable is
+    unset this is a no-op and behavior is unchanged.
+    """
+    timings = StageTimings.from_env()
+    try:
+        return _run(settings=settings, dry_run=dry_run, chaos=chaos, timings=timings)
+    finally:
+        timings.write()
+
+
+def _run(
+    settings: Settings | None = None,
+    dry_run: bool = False,
+    chaos: str | None = None,
+    timings: StageTimings | None = None,
+) -> int:
+    """Run the full ETL pipeline.
+
     Steps:
       1. create batch (RUNNING) and the per-run artifact directory
       2. extract students + payments (A)
@@ -171,6 +191,7 @@ def run(
         )
 
     resolved = settings or get_settings()
+    timings = timings or StageTimings()
     batch_id = str(uuid.uuid4())
     set_batch_id(batch_id)
 
@@ -189,6 +210,7 @@ def run(
             source_file_hash=_source_file_hash(resolved),
             settings=resolved,
         )
+        timings.mark("setup_and_create_batch")
 
         student_settings = resolved
         if chaos == "bad_header":
@@ -199,6 +221,7 @@ def run(
                 paths=replace(resolved.paths, student_csv=_BAD_HEADER_CSV),
             )
         extracted_students = extract_students(batch_id, student_settings)
+        timings.mark("extract_students", rows=extracted_students)
 
         if chaos == "source_down":
             # Assumption: the spec says "wrong port", but DbSettings shares one
@@ -212,17 +235,22 @@ def run(
             extracted_payments = extract_payments(batch_id, chaos_settings)
         else:
             extracted_payments = extract_payments(batch_id, resolved)
+        timings.mark("extract_payments", rows=extracted_payments)
 
         student_result = transform_students(batch_id, resolved)
+        timings.mark("transform_students", rows=student_result.input_count)
         valid_students = _students_of(student_result)
         known_student_ids = {student.ma_sv for student in valid_students} | (
             get_existing_student_ids(resolved)
         )
+        timings.mark("known_student_ids")
         payment_result = transform_payments(batch_id, known_student_ids, resolved)
+        timings.mark("transform_payments", rows=payment_result.input_count)
         valid_payments = _payments_of(payment_result)
 
         all_rejects = [*student_result.rejects, *payment_result.rejects]
         written_rejects = load_rejects(all_rejects, batch_id, resolved)
+        timings.mark("load_rejects", rows=written_rejects)
 
         if chaos == "target_down":
             # Assumption: simulated at the load boundary (shared host/port, see
@@ -262,7 +290,12 @@ def run(
             # The load wrote load-time STALE_RECORD rows on their own durable
             # connection; read them back after commit so every artifact and the
             # batch counter include them.
+            timings.mark(
+                "load",
+                rows=len(valid_students) + len(valid_payments),
+            )
             stale_rejects = get_stale_rejects(batch_id, resolved)
+            timings.mark("stale_rejects_read", rows=len(stale_rejects))
 
         all_reject_rows = [*all_rejects, *stale_rejects]
         load_stats = {
@@ -286,6 +319,7 @@ def run(
         _write_json(artifacts_dir / "dq_report.json", dq_report)
         _write_rejects_csv(artifacts_dir / "rejects.csv", reject_rows)
         _write_json(artifacts_dir / "counts.json", counts)
+        timings.mark("dq_report_and_artifacts", rows=len(reject_rows))
 
         # Counts are written after the data transaction commits. ``rejected``
         # is the full audit total: transform rejects plus load-time stale
@@ -301,7 +335,9 @@ def run(
             skipped=student_stats.skipped + payment_stats.skipped,
             settings=resolved,
         )
+        timings.mark("update_batch_counts")
         finish_batch(batch_id, "SUCCESS", settings=resolved)
+        timings.mark("finish_batch")
         logger.info(
             "Pipeline finished: batch=%s status=SUCCESS rejects=%d "
             "(transform=%d stale=%d) students=%s payments=%s",

@@ -123,6 +123,7 @@ def test_pad_cells_only_pads_short_records() -> None:
 # --- extract + transform on the shared DB ---------------------------------
 
 
+@pytest.mark.integration
 def test_multiline_quoted_name_is_one_record(
     tmp_path: Path, batch_id: str
 ) -> None:
@@ -154,6 +155,7 @@ def test_multiline_quoted_name_is_one_record(
     assert result.reject_count == 0
 
 
+@pytest.mark.integration
 def test_multiline_record_with_quoted_comma_is_accepted(
     tmp_path: Path, batch_id: str
 ) -> None:
@@ -172,6 +174,7 @@ def test_multiline_record_with_quoted_comma_is_accepted(
     assert result.valid[0].ho_ten == "Lê, Văn An"
 
 
+@pytest.mark.integration
 def test_multiline_record_with_extra_cell_is_rejected(
     tmp_path: Path, batch_id: str
 ) -> None:
@@ -192,6 +195,7 @@ def test_multiline_record_with_extra_cell_is_rejected(
     assert "8" in reject.reason and "7" in reject.reason
 
 
+@pytest.mark.integration
 def test_unterminated_quote_is_preserved_and_rejected_not_fatal(
     tmp_path: Path, batch_id: str
 ) -> None:

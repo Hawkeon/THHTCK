@@ -143,8 +143,8 @@ lần chạy đầu nạp 98 dòng, lần 2 `inserted=0`. Số liệu chi tiết
 | `python -m etl run` | Chạy ETL đầy đủ (sau khi merge A + B) |
 | `python -m etl run --dry-run` | Extract + transform + ghi reject, không load dim/fact |
 | `python -m etl run --config config/etl.yaml` | Chỉ định file cấu hình |
-| `pytest -q -m "not integration"` | Test nhanh (foundation + load + batch) |
-| `pytest -q -m integration` | Test end-to-end C07/C08 trên MySQL thật |
+| `pytest -q -m "not integration"` | Test thuần logic, có tripwire cấm kết nối MySQL |
+| `pytest -q -m integration` | Mọi test cần MySQL, bao gồm load/batch và fixture truy cập DB |
 | `pytest -q` | Toàn bộ test |
 | `pytest tests/test_rules.py -q` | Chạy test của B |
 
@@ -286,10 +286,34 @@ thường gặp: MySQL chưa lên (`DB_UNAVAILABLE`), CSV sai header/encoding
 
 ### 7.7. Test integration đỏ
 
-`tests/test_idempotency.py` và `tests/test_failure.py` cần MySQL đang chạy
-(`etl_mysql` tại `127.0.0.1:3306`). Nếu MySQL tắt, fixture `database` sẽ
-`skip`; nếu DB lên nhưng schema thiếu, test fail với lỗi kết nối rõ ràng.
-Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB.
+Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB. Tripwire
+chặn cả kết nối MySQL qua fixture hoặc alias đã import mà test chưa đánh dấu.
+
+Mọi test mở MySQL đều mang marker `integration`; `db` được giữ như alias cũ.
+Integration/full suite cần **instance test riêng có cả hai schema**, được
+bootstrap bằng SQL và init script của repository. Không dùng database demo.
+Ví dụ sau khi đã tạo instance test riêng ở cổng 13309 và cấu hình credentials
+qua biến môi trường:
+
+```powershell
+$env:MYSQL_HOST = "127.0.0.1"
+$env:MYSQL_PORT = "13309"
+$env:ETL_TEST_ISOLATED = "1"
+python -m pytest tests -q -m integration
+python -m pytest tests -q
+```
+
+`ETL_TEST_ISOLATED=1` xác nhận pytest được sử dụng độc quyền cả source và target
+đã cấu hình. Fixture lấy advisory lock để ngăn hai tiến trình pytest cùng phục
+hồi dữ liệu. Trước mỗi DB test, fixture chụp nội dung; sau teardown nó phục hồi
+đầy đủ các row, surrogate key, timestamp và batch audit theo thứ tự FK, kể cả
+khi test lỗi. Không dùng TRUNCATE, đổi schema hoặc tắt FK. Auto-increment counter
+có thể tăng, nhưng nội dung có trước được giữ nguyên. Thiếu opt-in hoặc MySQL
+test không truy cập được là lỗi; không dùng SKIP để báo suite xanh.
+
+Trace tests tự tạo batch SUCCESS và dữ liệu của mình. Shell scripts được
+`.gitattributes` ép LF ngay khi checkout trên Windows, kể cả với
+`core.autocrlf=true`; không cần chỉnh script thủ công trước Docker bootstrap.
 
 ---
 

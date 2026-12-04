@@ -23,6 +23,18 @@ from etl.errors import ConfigError
 from tests.db_isolation import preserve_database
 
 
+@pytest.fixture(autouse=True)
+def pure_database_tripwire(request: pytest.FixtureRequest, monkeypatch):
+    """An unmarked test must never open MySQL, including imported aliases."""
+    if request.node.get_closest_marker("integration") or request.node.get_closest_marker("db"):
+        return
+
+    def forbidden_connect(*args, **kwargs):
+        pytest.fail("Unmarked test attempted MySQL connection; mark it integration")
+
+    monkeypatch.setattr(pymysql.connections.Connection, "connect", forbidden_connect)
+
+
 @pytest.fixture(scope="session")
 def exclusive_test_database():
     """Require explicit ownership and exclude concurrent pytest processes."""

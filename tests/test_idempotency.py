@@ -37,8 +37,11 @@ def _warehouse_counts(settings: Any) -> tuple[int, int]:
 
 
 def _run_with_batch_id(monkeypatch, settings, batch_id: str) -> int:
-    monkeypatch.setattr("etl.pipeline.uuid.uuid4", lambda: uuid.UUID(batch_id))
-    return run(settings=settings)
+    # pipeline.uuid is the shared uuid module. Restore uuid4 before the caller
+    # generates its next batch id (including the clean-database warmup path).
+    with monkeypatch.context() as patch:
+        patch.setattr("etl.pipeline.uuid.uuid4", lambda: uuid.UUID(batch_id))
+        return run(settings=settings)
 
 
 def _source_row(settings: Settings) -> dict[str, Any]:

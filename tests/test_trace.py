@@ -295,6 +295,7 @@ def test_trace_last_one_and_zero(
     assert set(payload) == TOP_LEVEL_KEYS
 
 
+@pytest.mark.integration
 def test_trace_last_rejects_negative() -> None:
     with pytest.raises(ValueError):
         trace_student("SV005", last=-1)

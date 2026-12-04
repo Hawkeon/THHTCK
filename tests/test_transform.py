@@ -155,6 +155,7 @@ def _codes(result: TransformResult) -> set[str]:
     return {reject.rule_code for reject in result.rejects}
 
 
+@pytest.mark.integration
 def test_transform_students_normalizes_and_counts(settings, batch_id) -> None:
     _insert_students(
         settings,
@@ -186,6 +187,7 @@ def test_transform_students_normalizes_and_counts(settings, batch_id) -> None:
     assert student.source_updated_at == datetime(2025, 1, 10, 8, 0)
 
 
+@pytest.mark.integration
 def test_transform_students_rejects_invalid_rows(settings, batch_id) -> None:
     _insert_students(
         settings,
@@ -215,6 +217,7 @@ def test_transform_students_rejects_invalid_rows(settings, batch_id) -> None:
     assert result.valid[0].email is None
 
 
+@pytest.mark.integration
 def test_transform_students_dedup_keeps_newest_and_is_deterministic(
     settings, batch_id
 ) -> None:
@@ -266,6 +269,7 @@ def test_transform_students_dedup_keeps_newest_and_is_deterministic(
     ]
 
 
+@pytest.mark.integration
 def test_transform_students_dedup_tie_prefers_higher_row_no(settings, batch_id) -> None:
     _insert_students(
         settings,
@@ -285,6 +289,7 @@ def test_transform_students_dedup_tie_prefers_higher_row_no(settings, batch_id) 
     assert "row_no DESC" in result.rejects[0].reason
 
 
+@pytest.mark.integration
 def test_transform_students_dedup_variant_ids_collide(settings, batch_id) -> None:
     _insert_students(
         settings,
@@ -362,6 +367,7 @@ def test_deduplicate_prefers_timestamp_over_null_row_no() -> None:
     assert rejects[0].row_no == 9
 
 
+@pytest.mark.integration
 def test_transform_students_invalid_email_warns_but_keeps_row(settings, batch_id) -> None:
     _insert_students(settings, batch_id, [_student_row(email_raw="abc@")])
 
@@ -377,6 +383,7 @@ def test_transform_students_invalid_email_warns_but_keeps_row(settings, batch_id
     assert report["warnings"] == {"INVALID_EMAIL": 1}
 
 
+@pytest.mark.integration
 def test_transform_students_empty_batch_returns_zeroes(settings, batch_id) -> None:
     result = transform_students(batch_id, settings)
 
@@ -385,6 +392,7 @@ def test_transform_students_empty_batch_returns_zeroes(settings, batch_id) -> No
     assert result.reject_count == 0
 
 
+@pytest.mark.integration
 def test_transform_reads_only_the_requested_batch(settings, batch_id) -> None:
     other_batch = str(uuid.uuid4())
     try:
@@ -399,6 +407,7 @@ def test_transform_reads_only_the_requested_batch(settings, batch_id) -> None:
         _delete_batch(settings, other_batch)
 
 
+@pytest.mark.integration
 def test_transform_payments_normalizes_and_counts(settings, batch_id) -> None:
     _insert_payments(
         settings,
@@ -429,6 +438,7 @@ def test_transform_payments_normalizes_and_counts(settings, batch_id) -> None:
     assert payment.trang_thai == "SUCCESS"
 
 
+@pytest.mark.integration
 def test_transform_payments_rejects_invalid_rows(settings, batch_id) -> None:
     _insert_payments(
         settings,
@@ -461,6 +471,7 @@ def test_transform_payments_rejects_invalid_rows(settings, batch_id) -> None:
     assert result.input_count == result.valid_count + result.reject_count
 
 
+@pytest.mark.integration
 def test_transform_payments_invalid_payment_id(settings, batch_id) -> None:
     _insert_payments(settings, batch_id, [_payment_row(ma_giao_dich_raw="GD12A")])
 
@@ -470,6 +481,7 @@ def test_transform_payments_invalid_payment_id(settings, batch_id) -> None:
     assert result.rejects[0].rule_code == "INVALID_PAYMENT_ID"
 
 
+@pytest.mark.integration
 def test_transform_payments_orphan_student_is_rejected(settings, batch_id) -> None:
     _insert_payments(
         settings,
@@ -488,6 +500,7 @@ def test_transform_payments_orphan_student_is_rejected(settings, batch_id) -> No
     assert result.rejects[0].row_no == 1
 
 
+@pytest.mark.integration
 def test_transform_payments_dedup_keeps_newest(settings, batch_id) -> None:
     _insert_payments(
         settings,

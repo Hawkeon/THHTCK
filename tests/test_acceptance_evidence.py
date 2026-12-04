@@ -19,7 +19,8 @@ def evidence(tmp_path):
     bid = str(UUID(int=1))
     directory = tmp_path / f"run_{bid}"
     (directory / "landing").mkdir(parents=True)
-    students = b"ma_sv,ho_ten,ngay_sinh,email,lop,khoa,updated_at\nSV005,Student,2000-01-01,,C,K,2025-01-01\n"
+    # Header whitespace is accepted by extract; strict evidence must preserve it.
+    students = b" ma_sv ,ho_ten,ngay_sinh,email,lop,khoa,updated_at \nSV005,Student,2000-01-01,,C,K,2025-01-01\n"
     (directory / "landing/students.csv").write_bytes(students)
     (directory / "landing/payments.jsonl").write_text(json.dumps({key: "value" for key in PAYMENT_SOURCE_COLUMNS})+"\n", encoding="utf-8")
     (directory / "etl.log").write_text(f"INFO | {bid} | batch={bid}\n", encoding="utf-8")

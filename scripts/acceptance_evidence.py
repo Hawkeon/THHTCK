@@ -149,7 +149,7 @@ def inspect_run(run_dir: Path | None, batch: dict | None, captured_counts: dict 
         if hashlib.sha256(raw).hexdigest() != batch.get("source_file_hash"):
             artifact_errors.append("landing/students.csv hash differs from etl_batch.source_file_hash")
         records = [r for r in split_records(raw.decode("utf-8-sig")) if r.strip()]
-        if not records or parse_record(records[0]).cells != STUDENT_HEADER:
+        if not records or tuple(cell.strip() for cell in parse_record(records[0]).cells) != STUDENT_HEADER:
             artifact_errors.append("landing/students.csv header invalid")
         if len(records) - 1 != stages["students"]["input"]:
             count_errors.append("landing student record count differs from counts.json")

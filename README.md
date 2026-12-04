@@ -465,3 +465,12 @@ Harness đóng băng giá trị đã resolve và truyền `ETL_CONFIG` cùng DB 
 cho mọi subprocess; trace/run/trend cũng nhận đường dẫn config rõ ràng. Fixtures
 pytest dùng cùng loader, không ép lại YAML mặc định. Report in endpoint đã kiểm
 chứng; artifacts được ghi là lưu cục bộ, không khẳng định đã commit lên Git.
+
+Regression acceptance ở `tests/test_acceptance_evidence.py`,
+`tests/test_acceptance_runtime.py` và `tests/test_acceptance_process.py`.
+Process tests dùng dịch vụ tổng hợp trong thư mục tạm, nhưng chạy nguyên đường
+`main` → orchestration → validators → report → exit code. Control phải đạt đủ
+16 PASS; cases sửa counts/CSV/stale, thiếu/sai JSON, batch mismatch và endpoint
+sai phải làm đúng gate FAIL. Với lỗi evidence, T01–T12 vẫn phải PASS để tránh
+test xanh chỉ nhờ một lỗi không liên quan. E2E trên MySQL thật vẫn cần kiểm
+riêng trên instance QA độc quyền, không chỉnh evidence lịch sử.

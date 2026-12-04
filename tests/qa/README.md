@@ -19,7 +19,9 @@ assert on public return values and on database state read after the call.
 ## How to run
 
 ```powershell
-# whole suite (MySQL-dependent tests skip with a message if the container is down)
+# dedicated test instance, credentials and both schemas already configured
+$env:ETL_TEST_ISOLATED = "1"
+# whole QA suite
 python -m pytest tests/qa -q
 
 # collection only
@@ -29,11 +31,12 @@ python -m pytest tests/qa --collect-only -q
 python -m pytest tests/qa -q -m "not integration"
 ```
 
-Integration tests assume the shared container `etl_mysql` on `127.0.0.1:3306`
-with the documented `etl` user (the values already in `config/etl.yaml` /
-`.env` defaults). If either schema is unreachable the test **skips** with an
-actionable message; it never hangs. Connection values are read through
-`load_settings()`, so this suite hardcodes no credentials.
+Integration tests require an exclusively owned test MySQL instance; configure
+host, port and credentials through the environment and set `ETL_TEST_ISOLATED=1`.
+The root fixture locks and snapshots both schemas, then restores their data
+after each DB test, including existing values and audit lineage. Do not point
+this suite at the demo database. Pure tests have a connection tripwire. See
+README §7.7 for the commands and ownership requirement.
 
 Unit-style MySQL tests create a unique batch id with the `qa-` prefix
 (`qa-` + 32 hex chars = 35 chars, because `etl_batch.batch_id` is `CHAR(36)`)
@@ -47,7 +50,8 @@ to a fixed UUID per run, assert on exactly that `etl_batch` row, and clean up by
 the same id. Their dim/fact cleanup deletes rows attributed to those batch ids
 only when the business key did not exist before the test, so shared seed data
 updated by an idempotent run survives. `artifacts/run_<batch_id>` directories
-are removed too.
+are removed too. The outer isolation fixture also restores pre-existing rows
+modified by those helpers, so cleanup cannot leak changes into another test.
 
 ## Test inventory
 

@@ -131,7 +131,7 @@ class IncrementalEnv:
 
 @pytest.fixture()
 def incr_env() -> Iterator[IncrementalEnv]:
-    base = load_settings(PROJECT_ROOT / "config" / "etl.yaml")
+    base = load_settings()
     suffix = uuid.uuid4().hex[:10]
     target_db = f"edu_dw_incr_{suffix}"
     source_db = f"payment_db_incr_{suffix}"

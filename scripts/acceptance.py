@@ -13,7 +13,8 @@ and writes ``docs/evidence/acceptance-report.md`` and
 
 Exit code is 0 only when every mandatory row (T01-T09, plus T10-T12 when the
 corresponding stream A/B feature is present in the checkout) is PASS. SKIP
-rows are listed separately and do not count as PASS.
+rows are listed separately and do not count as PASS. T13-T16 are mandatory:
+counts, stale audit, FULL artifact integrity, and verified runtime configuration.
 
 T03-T07 use per-run artifacts under ``docs/evidence/runs/`` so every batch id
 cited by the report keeps files behind it after the harness exits. The batch
@@ -26,6 +27,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -42,6 +44,10 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from etl.config import load_settings  # noqa: E402  (path setup above)
 from etl.db import target_connection  # noqa: E402
+from etl.errors import ConfigError  # noqa: E402
+from scripts.acceptance_reset import reset_and_verify  # noqa: E402
+from scripts.acceptance_evidence import inspect_run, reconciliation_results  # noqa: E402
+from scripts.acceptance_runtime import SUBPROCESS_ENV, runtime_environment, safe_message, validate_config, verify_runtime  # noqa: E402
 
 EVIDENCE_DIR = PROJECT_ROOT / "docs" / "evidence"
 RUNS_DIR = EVIDENCE_DIR / "runs"
@@ -75,13 +81,13 @@ PLAN: tuple[tuple[str, str, str], ...] = (
         "python -m etl dq-trend --last 5",
     ),
     ("T12", "Schema drift tests pass", "python -m pytest tests/test_schema_drift.py"),
+    ("T13", "Both FULL runs reconcile counts and reject contents", "compare artifacts with audit rows"),
+    ("T14", "Both FULL runs reconcile load-time stale audit", "compare DQ stale with etl_reject"),
+    ("T15", "Both FULL runs have valid artifacts bound to their audit batch", "validate FULL-run evidence"),
+    ("T16", "Runtime configuration reaches the specified test instance", "verify actual MySQL sockets and schemas"),
 )
 
-RESET_WARNING = (
-    "WARNING: --reset runs `docker compose down -v` and destroys the shared "
-    "MySQL volume. Use it only for the owner's clean final demo, never while "
-    "other workers are running."
-)
+RESET_WARNING = "WARNING: --reset requires an explicit --reset-manifest for an exclusively owned disposable Compose QA; verified resources are destroyed."
 
 
 @dataclass
@@ -105,6 +111,7 @@ def _run(
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env=SUBPROCESS_ENV.get(),
     )
 
 
@@ -114,14 +121,15 @@ def _tail(text: str, limit: int = 800) -> str:
 
 
 def _one_line(text: str, limit: int = 300) -> str:
-    return " ".join((text or "").split())[:limit]
+    return " ".join(safe_message(text or "").split())[:limit]
 
 
 def _load_json(path: Path | None) -> dict[str, Any] | None:
     if path is None or not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else None
     except (OSError, ValueError):
         return None
 
@@ -171,6 +179,7 @@ def _write_temp_config(
     raw = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
     paths = dict(raw.get("paths") or {})
     paths["artifacts_dir"] = str(artifacts_dir)
+    paths["student_csv"] = str(load_settings(source).paths.student_csv)
     raw["paths"] = paths
     target = tmp_dir / "etl.yaml"
     target.write_text(
@@ -274,30 +283,18 @@ def _reconciliation(
     batch: dict[str, Any] | None,
     counts: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
-    """Compare one run's audit counter, etl_reject rows and artifacts."""
-    if run_dir is None or batch is None:
-        return None
-    batch_id = run_dir.name[len("run_"):]
-    reject_total, stale_total = _reject_counts(settings, batch_id)
-    dq = _load_json(run_dir / "dq_report.json") or {}
-    dq_stale = (dq.get("reject_by_code") or {}).get("STALE_RECORD")
-    consistency = (dq.get("dimensions") or {}).get("consistency")
-    flag = (dq.get("flags") or {}).get("consistency")
-    csv_rows = _csv_data_rows(run_dir / "rejects.csv")
-    batch_rejected = int(batch["rejected"])
-    return {
-        "batch_id": batch_id,
-        "batch_rejected": batch_rejected,
-        "transform_rejects": _transform_rejects(counts),
-        "reject_total": reject_total,
-        "stale_total": stale_total,
-        "csv_data_rows": csv_rows,
-        "dq_stale": dq_stale,
-        "consistency": consistency,
-        "consistency_flag": flag,
-        "counts_ok": batch_rejected == reject_total == csv_rows,
-        "stale_ok": dq_stale == stale_total,
-    }
+    """Re-read files and compare their content with the actual audit batch."""
+    rows = []
+    if run_dir is not None and batch is not None:
+        with target_connection(settings) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT source,row_no,raw_record,rule_code,reason,disposition "
+                    "FROM etl_reject WHERE batch_id=%s ORDER BY reject_id",
+                    (batch["batch_id"],),
+                )
+                rows = list(cursor.fetchall())
+    return inspect_run(run_dir, batch, counts, rows)
 
 
 def _run_link(batch_id: str) -> str:
@@ -415,25 +412,38 @@ def _probe(command: str) -> subprocess.CompletedProcess[str]:
     return _run([sys.executable, "-c", command], timeout=120)
 
 
-def run_acceptance(config_arg: str | None, reset: bool) -> int:
-    source_config = Path(config_arg) if config_arg else PROJECT_ROOT / "config" / "etl.yaml"
+def run_acceptance(config_arg: str | None, reset: bool, reset_manifest: str | None = None) -> int:
+    source_config = Path(config_arg or os.getenv("ETL_CONFIG") or PROJECT_ROOT / "config" / "etl.yaml")
     if not source_config.is_absolute():
         source_config = PROJECT_ROOT / source_config
-
-    if reset:
-        print(RESET_WARNING)
-        _run(["docker", "compose", "down", "-v"])
-        _run(["docker", "compose", "up", "-d", "--wait"])
-
-    settings = load_settings(source_config)
-    # Persistent evidence: every run directory the report cites stays in git.
+    try:
+        validate_config(source_config)
+        settings = load_settings(source_config)
+        if settings.batch_mode != 'full':
+            raise ConfigError('Acceptance T03/T04 require batch.mode=full; incremental slices have a separate contract')
+        with runtime_environment(settings, source_config):
+            runtime = reset_and_verify(settings, reset_manifest) if reset else verify_runtime(settings)
+    except Exception as exc:
+        results = [Result("T16", "Runtime configuration reaches the specified test instance", "FAIL", safe_message(exc), "verify actual MySQL sockets and schemas")]
+        pre = {table: None for table in ("dim_sinh_vien", "fact_thanh_toan", "stg_sinh_vien", "stg_thanh_toan", "etl_reject")}
+        pre["_host"] = "unverified; no ETL or pytest executed"
+        _write_reports(results=results, pre=pre, run1=None, run2=None, run1_dir=None, dq1=None, exit_code=1, recon1=None, recon2=None)
+        _print_summary(results, 1)
+        return 1
+    # Keep upstream's persistent run layout. Publication is a separate action.
     artifacts_dir = RUNS_DIR
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     # The generated config is disposable; only the artifacts are evidence.
     tmp_dir = Path(tempfile.mkdtemp(prefix="etl_acceptance_"))
     temp_config = _write_temp_config(source_config, artifacts_dir, tmp_dir)
 
-    results: list[Result] = []
+    with runtime_environment(settings, temp_config):
+        return _execute_acceptance(settings, artifacts_dir, temp_config, runtime)
+
+
+def _execute_acceptance(settings, artifacts_dir, temp_config, runtime) -> int:
+
+    results: list[Result] = [Result("T16", "Runtime configuration reaches the specified test instance", "PASS", json.dumps(runtime), "verify actual MySQL sockets and schemas")]
 
     # T01 — pytest exit code only.
     pytest_result = _run([sys.executable, "-m", "pytest", "tests", "-q"])
@@ -449,6 +459,9 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
 
     # T02 — pre-state snapshot.
     pre = _counts(settings)
+    pre["_host"] = runtime["endpoint"]
+    pre["_runtime"] = runtime
+    pre["_config"] = str(temp_config)
     results.append(
         Result(
             "T02",
@@ -513,6 +526,7 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
 
     recon1 = _reconciliation(settings, dir1, batch1, counts1)
     recon2 = _reconciliation(settings, dir2, batch2, counts2)
+    results.extend(reconciliation_results((recon1, recon2), Result))
 
     # T05-T07 — chaos.
     chaos_rows = [
@@ -531,7 +545,7 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
         ("T09", "--ma-giao-dich", "GD000005"),
     ):
         trace = _run(
-            [sys.executable, "-m", "etl", "trace", flag, key]
+            [sys.executable, "-m", "etl", "trace", flag, key, "--config", str(temp_config)]
         )
         ok = trace.returncode == 0 and key in trace.stdout
         results.append(
@@ -562,7 +576,7 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
     else:
         dimensions = (dq1 or {}).get("dimensions") or {}
         details = (dq1 or {}).get("dimension_details") or {}
-        ok = set(DIMENSION_KEYS).issubset(dimensions) and all(
+        ok = isinstance(dimensions, dict) and isinstance(details, dict) and set(DIMENSION_KEYS).issubset(dimensions) and all(
             key in details for key in DIMENSION_KEYS
         )
         results.append(
@@ -570,7 +584,7 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
                 "T10",
                 "Run 1 dq_report has 5 dimensions + details",
                 "PASS" if ok else "FAIL",
-                f"dimensions={sorted(dimensions)} details={sorted(details)}",
+                f"dimensions={sorted(dimensions) if isinstance(dimensions, dict) else 'invalid'} details={sorted(details) if isinstance(details, dict) else 'invalid'}",
                 "read artifacts dq_report.json",
             )
         )
@@ -690,12 +704,13 @@ def _write_reports(
         "",
         f"- Generated: {generated}",
         f"- Exit code: {exit_code}",
-        f"- MySQL: {pre.get('_host', '127.0.0.1:3306')} (shared instance)",
+        f"- MySQL: {pre.get('_host', 'unverified')}",
+        f"- Effective config: {pre.get('_config', 'not created')}",
         f"- DB pre-state: dim_sinh_vien={pre['dim_sinh_vien']}, "
         f"fact_thanh_toan={pre['fact_thanh_toan']}, "
         f"stg_sinh_vien={pre['stg_sinh_vien']}, "
         f"stg_thanh_toan={pre['stg_thanh_toan']}, etl_reject={pre['etl_reject']}",
-        "- Run artifacts (persistent, committed): "
+        "- Run artifacts (persistent, stored locally; Git commit status not asserted): "
         "[`docs/evidence/runs/`](runs/) — each batch id in this report "
         "links to its own `runs/run_<batch_id>/` directory.",
         f"- Summary: {counts['PASS']} PASS, {counts['FAIL']} FAIL, {counts['SKIP']} SKIP",
@@ -734,7 +749,7 @@ def _write_reports(
         "",
         f"Generated {generated}. Every number below comes from the recorded run.",
         "",
-        "## Test matrix (T01-T12)",
+            "## Test matrix (T01-T16)",
         "",
         "| Code | Scenario | Result |",
         "|---|---|---|",
@@ -831,6 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="DESTRUCTIVE: docker compose down -v + up -d --wait first",
     )
     parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+    parser.add_argument("--reset-manifest", default=None, help="Operator-approved disposable QA inventory; mandatory with --reset")
     return parser
 
 
@@ -840,9 +856,9 @@ def main(argv: list[str] | None = None) -> int:
         print_dry_run()
         return 0
     try:
-        return run_acceptance(args.config, args.reset)
+        return run_acceptance(args.config, args.reset, args.reset_manifest)
     except Exception as exc:  # noqa: BLE001 - report, never a bare traceback
-        print(f"Acceptance harness failed: {exc}", file=sys.stderr)
+        print(f"Acceptance harness failed: {safe_message(exc)}", file=sys.stderr)
         return 1
 
 

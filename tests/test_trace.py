@@ -18,6 +18,7 @@ import pytest
 from etl.__main__ import main
 from etl.config import PROJECT_ROOT, Settings
 from etl.db import target_connection
+from etl.pipeline import run
 from etl.trace import (
     render_trace_json,
     render_trace_text,
@@ -26,6 +27,15 @@ from etl.trace import (
 )
 
 TOP_LEVEL_KEYS = {"key", "type", "found", "staging", "rejects", "target"}
+
+
+@pytest.fixture(autouse=True)
+def trace_data(request, isolated_database_state):
+    """Trace owns its successful seed batch, independent of other tests."""
+    if request.node.get_closest_marker("integration"):
+        settings = request.getfixturevalue("settings")
+        request.getfixturevalue("database")
+        assert run(settings) == 0
 
 _STUDENT_INSERT = """
 INSERT INTO stg_sinh_vien
@@ -285,6 +295,7 @@ def test_trace_last_one_and_zero(
     assert set(payload) == TOP_LEVEL_KEYS
 
 
+@pytest.mark.integration
 def test_trace_last_rejects_negative() -> None:
     with pytest.raises(ValueError):
         trace_student("SV005", last=-1)

@@ -143,8 +143,8 @@ lần chạy đầu nạp 98 dòng, lần 2 `inserted=0`. Số liệu chi tiết
 | `python -m etl run` | Chạy ETL đầy đủ (sau khi merge A + B) |
 | `python -m etl run --dry-run` | Extract + transform + ghi reject, không load dim/fact |
 | `python -m etl run --config config/etl.yaml` | Chỉ định file cấu hình |
-| `pytest -q -m "not integration"` | Test nhanh (foundation + load + batch) |
-| `pytest -q -m integration` | Test end-to-end C07/C08 trên MySQL thật |
+| `pytest -q -m "not integration"` | Test thuần logic, có tripwire cấm kết nối MySQL |
+| `pytest -q -m integration` | Mọi test cần MySQL, bao gồm load/batch và fixture truy cập DB |
 | `pytest -q` | Toàn bộ test |
 | `pytest tests/test_rules.py -q` | Chạy test của B |
 
@@ -286,10 +286,35 @@ thường gặp: MySQL chưa lên (`DB_UNAVAILABLE`), CSV sai header/encoding
 
 ### 7.7. Test integration đỏ
 
-`tests/test_idempotency.py` và `tests/test_failure.py` cần MySQL đang chạy
-(`etl_mysql` tại `127.0.0.1:3306`). Nếu MySQL tắt, fixture `database` sẽ
-`skip`; nếu DB lên nhưng schema thiếu, test fail với lỗi kết nối rõ ràng.
-Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB.
+Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB. Tripwire
+chặn cả kết nối MySQL qua fixture hoặc alias đã import mà test chưa đánh dấu.
+
+Marker `db` ở function, class hoặc module được chuẩn hóa thành `integration`
+trước bước chọn `-m`; cả hai cách đánh dấu đều thuộc integration suite.
+Integration/full suite cần **instance test riêng có cả hai schema**, được
+bootstrap bằng SQL và init script của repository. Không dùng database demo.
+Ví dụ sau khi đã tạo instance test riêng ở cổng 13309 và cấu hình credentials
+qua biến môi trường:
+
+```powershell
+$env:MYSQL_HOST = "127.0.0.1"
+$env:MYSQL_PORT = "13309"
+$env:ETL_TEST_ISOLATED = "1"
+python -m pytest tests -q -m integration
+python -m pytest tests -q
+```
+
+`ETL_TEST_ISOLATED=1` xác nhận pytest được sử dụng độc quyền cả source và target
+đã cấu hình. Fixture lấy advisory lock để ngăn hai tiến trình pytest cùng phục
+hồi dữ liệu. Trước mỗi DB test, fixture chụp nội dung; sau teardown nó phục hồi
+đầy đủ các row, surrogate key, timestamp và batch audit theo thứ tự FK, kể cả
+khi test lỗi. Không dùng TRUNCATE, đổi schema hoặc tắt FK. Auto-increment counter
+có thể tăng, nhưng nội dung có trước được giữ nguyên. Thiếu opt-in hoặc MySQL
+test không truy cập được là lỗi; không dùng SKIP để báo suite xanh.
+
+Trace tests tự tạo batch SUCCESS và dữ liệu của mình. Shell scripts được
+`.gitattributes` ép LF ngay khi checkout trên Windows, kể cả với
+`core.autocrlf=true`; không cần chỉnh script thủ công trước Docker bootstrap.
 
 ---
 
@@ -406,16 +431,53 @@ Chi tiết giả định (dùng chung host/port): `docs/decision-log.md` D19.
 ```bash
 python scripts/acceptance.py --dry-run   # in kế hoạch, không chạm DB/file
 python scripts/acceptance.py             # chạy thật, ghi docs/evidence/*.md
-python scripts/acceptance.py --reset     # CHỈ chủ dự án: xoá volume MySQL
+python scripts/acceptance.py --reset --reset-manifest /path/to/owned-qa.json
 ```
 
 Chạy pytest, run 1, run 2, ba kịch bản chaos, trace T08/T09, DQ T10/T11 và
 drift T12; mọi kết quả đọc từ exit code / DB / artifact JSON, không đoán log.
 Ghi `docs/evidence/acceptance-report.md` và `docs/evidence/report-tables.md`.
 Artifact của T03–T07 (và T11 dùng chung) nằm bền vững dưới
-`docs/evidence/runs/run_<batch_id>/` và được commit, nên mỗi batch id được báo
+`docs/evidence/runs/run_<batch_id>/` trên máy đã chạy; trạng thái commit không
+được suy ra từ việc sinh artifact. Mỗi batch id được báo
 cáo trích dẫn đều có file thật phía sau; T11 kiểm tra bảng trend có đúng batch
 id của run 1 và run 2 vừa chạy.
 Exit code: `0` chỉ khi mọi dòng bắt buộc PASS; dòng SKIP (stream chưa merge)
-được liệt kê riêng và không tính PASS. `--reset` phá volume dùng chung — không
-chạy khi còn worker khác.
+được liệt kê riêng và không tính PASS. Acceptance yêu cầu `batch.mode: full`;
+incremental slices có contract riêng. Config DQ gate được giữ nguyên.
+
+`--reset` chỉ hỗ trợ Compose QA dùng một lần, do operator cấp manifest và
+xác nhận sở hữu độc quyền. Xem [reset ownership contract](docs/qa-reset.md).
+Lệnh cũ chỉ có `--reset` bị từ chối trước thao tác phá hủy. Không dùng manifest
+để nhận quyền trên database demo hoặc dự án khác.
+
+Acceptance giữ nguyên T01–T12 và bổ sung ba tiêu chí bắt buộc cho **cả hai FULL
+runs**: T13 đối soát counters và nội dung reject; T14 đối soát stale audit với
+DQ; T15 kiểm tra bộ artifact đầy đủ, định dạng và liên kết đúng batch trong DB.
+Thiếu/sai JSON, CSV, landing hoặc log định danh batch làm FAIL; một gate FAIL
+đủ khiến exit code khác 0. Stale skip là chính sách replay, không phải dữ liệu
+sai nghiệp vụ. Các chaos runs chỉ phải đạt kiểm tra lỗi tương ứng T05–T07,
+không phải bộ artifact của một FULL run thành công.
+
+T16 kiểm kết nối thực tế tới cả source và target: socket port, schema và MySQL
+server UUID. Tổng cộng có 16 tiêu chí. Preflight sai dừng trước pytest/ETL,
+ghi T16 FAIL và exit 1; không tự fallback sang cổng 3306.
+
+Acceptance và pytest cần `ETL_TEST_ISOLATED=1` chỉ sau khi đã xác minh instance
+test thuộc quyền sử dụng độc quyền. Harness không tự bật biến này. Cấu hình YAML
+ưu tiên `--config`, rồi `ETL_CONFIG`, rồi `config/etl.yaml`. Kết nối DB theo
+contract hiện tại: biến môi trường `MYSQL_*`/`SOURCE_DB`/`TARGET_DB` ưu tiên hơn
+`.env`, sau đó mới tới defaults. Khai báo DB trong YAML bị từ chối rõ ràng.
+Harness đóng băng giá trị đã resolve và truyền `ETL_CONFIG` cùng DB environment
+cho mọi subprocess; trace/run/trend cũng nhận đường dẫn config rõ ràng. Fixtures
+pytest dùng cùng loader, không ép lại YAML mặc định. Report in endpoint đã kiểm
+chứng; artifacts được ghi là lưu cục bộ, không khẳng định đã commit lên Git.
+
+Regression acceptance ở `tests/test_acceptance_evidence.py`,
+`tests/test_acceptance_runtime.py` và `tests/test_acceptance_process.py`.
+Process tests dùng dịch vụ tổng hợp trong thư mục tạm, nhưng chạy nguyên đường
+`main` → orchestration → validators → report → exit code. Control phải đạt đủ
+16 PASS; cases sửa counts/CSV/stale, thiếu/sai JSON, batch mismatch và endpoint
+sai phải làm đúng gate FAIL. Với lỗi evidence, T01–T12 vẫn phải PASS để tránh
+test xanh chỉ nhờ một lỗi không liên quan. E2E trên MySQL thật vẫn cần kiểm
+riêng trên instance QA độc quyền, không chỉnh evidence lịch sử.

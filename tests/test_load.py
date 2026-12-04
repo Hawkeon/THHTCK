@@ -25,7 +25,7 @@ from etl.load import (
 )
 from etl.models import LoadStats, PaymentCanonical, RejectRecord, StudentCanonical
 
-pytestmark = [pytest.mark.usefixtures("database"), pytest.mark.db]
+pytestmark = [pytest.mark.usefixtures("database"), pytest.mark.db, pytest.mark.integration]
 
 BASE_TIME = datetime(2025, 1, 1, 8, 0, 0)
 

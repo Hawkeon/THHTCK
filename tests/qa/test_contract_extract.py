@@ -244,6 +244,7 @@ def test_extract_payments_reads_source_into_staging(qa, settings) -> None:
         remove_run_artifacts(settings.paths.artifacts_dir, [qa.batch_id])
 
 
+@pytest.mark.integration
 def test_extract_payments_source_down_fails_fast(settings) -> None:
     """contracts §9 DB_UNAVAILABLE (Fatal) + GIAO_VIEC_A step 6.5/A07.
 

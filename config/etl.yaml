@@ -59,3 +59,8 @@ retention:
   # Default number of most recent terminal batches kept by
   # `python -m etl retention`; RUNNING batches are always protected.
   keep: 10
+
+doctor:
+  # Free disk space (MB) required under paths.artifacts_dir before a run.
+  # `python -m etl doctor --min-free-mb N` overrides it for one invocation.
+  min_free_disk_mb: 64

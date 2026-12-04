@@ -42,6 +42,10 @@ class LoadError(ETLError):
     """Fatal problem while loading the target warehouse."""
 
 
+class RetentionError(ETLError):
+    """Fatal problem while planning or applying storage retention."""
+
+
 class DqThresholdError(ETLError):
     """A DQ dimension fell below its configured minimum under policy=fail.
 

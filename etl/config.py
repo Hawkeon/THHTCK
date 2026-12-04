@@ -70,6 +70,7 @@ class Settings:
     expected_source_columns: tuple[str, ...] | None = None
     dq_warn_below: float | None = None
     dq_fail_below: float | None = None
+    retention_keep: int | None = None
     # DQ gate: per-dimension minimums plus the warn|fail policy. Both default
     # to None/absent, which preserves the pre-gate behaviour (report only).
     dq_policy: str | None = None
@@ -213,6 +214,17 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
                 parsed.append((name, value))
             min_thresholds = tuple(parsed)
 
+        retention_raw = raw.get("retention") or {}
+        if not isinstance(retention_raw, dict):
+            raise ConfigError(f"retention section must be a mapping in {path}")
+        retention_keep = retention_raw.get("keep")
+        if retention_keep is not None:
+            retention_keep = int(retention_keep)
+            if retention_keep < 0:
+                raise ConfigError(
+                    f"retention.keep must be >= 0 in {path}, got {retention_keep}"
+                )
+
         retry_raw = raw.get("retry") or {}
         if not isinstance(retry_raw, dict):
             raise ConfigError(f"retry section must be a mapping in {path}")
@@ -302,6 +314,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         dq_fail_below=fail_below,
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
+        retention_keep=retention_keep,
         doctor_min_free_disk_mb=doctor_min_free,
         incremental_overlap_seconds=overlap_seconds,
         run_lock_name=run_lock_name,

@@ -13,6 +13,7 @@ from .doctor import run_doctor
 from .errors import ETLError, RuleError
 from .logging import configure_logging, get_logger
 from .pipeline import CHAOS_MODES, run
+from .retention import prune, render_report
 from .trace import (
     DEFAULT_TRACE_LAST,
     render_trace_json,
@@ -146,6 +147,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     verify_parser.add_argument("--json", action="store_true")
     verify_parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+
+    retention_parser = subparsers.add_parser(
+        "retention",
+        help="Prune staging rows and run_<batch_id> artifacts (dry-run by default)",
+    )
+    retention_parser.add_argument(
+        "--keep",
+        type=_non_negative_int,
+        default=None,
+        metavar="N",
+        help=(
+            "keep the N most recent terminal batches "
+            "(default: config retention.keep)"
+        ),
+    )
+    retention_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="execute the prune; without it retention only reports",
+    )
+    retention_parser.add_argument(
+        "--config", default=None, help="Path to config/etl.yaml"
+    )
     return parser
 
 
@@ -210,6 +234,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 return 2
             print(render_dq_trend(settings.paths.artifacts_dir, args.last))
+            return 0
+        if args.command == "retention":
+            settings = load_settings(args.config)
+            result = prune(
+                keep=args.keep,
+                apply=args.apply,
+                settings=settings,
+            )
+            print(render_report(result))
             return 0
         parser.error(f"Unknown command: {args.command}")
         return 2

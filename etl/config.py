@@ -70,6 +70,9 @@ class Settings:
     # to None/absent, which preserves the pre-gate behaviour (report only).
     dq_policy: str | None = None
     dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
+    # ``python -m etl doctor`` free-disk threshold; None means "use the
+    # command's built-in default" (DEFAULT_MIN_FREE_DISK_MB in etl.doctor).
+    doctor_min_free_disk_mb: int | None = None
     # Late-arrival / overlap window applied to the watermark boundary.
     # ``0`` keeps the strict ``updated_at > watermark`` rule from the contract.
     incremental_overlap_seconds: int = 0
@@ -107,6 +110,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     if not isinstance(raw, dict):
         raise ConfigError(f"Config root must be a mapping: {path}")
 
+    doctor_min_free: int | None = None
     try:
         db = DbSettings(
             host=os.getenv("MYSQL_HOST", "127.0.0.1"),
@@ -196,6 +200,19 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
                     )
                 parsed.append((name, value))
             min_thresholds = tuple(parsed)
+
+        doctor_raw = raw.get("doctor") or {}
+        if not isinstance(doctor_raw, dict):
+            raise ConfigError(f"doctor section must be a mapping in {path}")
+        min_free_raw = doctor_raw.get("min_free_disk_mb")
+        doctor_min_free = (
+            int(min_free_raw) if min_free_raw is not None else None
+        )
+        if doctor_min_free is not None and doctor_min_free < 0:
+            raise ConfigError(
+                f"doctor.min_free_disk_mb must be >= 0 in {path}, "
+                f"got {doctor_min_free}"
+            )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
 
@@ -241,6 +258,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         dq_fail_below=fail_below,
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
+        doctor_min_free_disk_mb=doctor_min_free,
         incremental_overlap_seconds=overlap_seconds,
         verify_enabled=verify_enabled_raw,
     )

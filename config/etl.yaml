@@ -41,3 +41,8 @@ dq:
     uniqueness: 0.95
     consistency: 0.95
     timeliness: 0.95
+
+doctor:
+  # Free disk space (MB) required under paths.artifacts_dir before a run.
+  # `python -m etl doctor --min-free-mb N` overrides it for one invocation.
+  min_free_disk_mb: 64

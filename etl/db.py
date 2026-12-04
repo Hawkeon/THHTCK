@@ -15,7 +15,7 @@ from .errors import ConfigError
 @contextmanager
 def _connection(
     settings: Settings,
-    database: str,
+    database: str | None,
     autocommit: bool = False,
 ) -> Iterator[pymysql.connections.Connection]:
     try:
@@ -33,14 +33,27 @@ def _connection(
             write_timeout=30,
         )
     except pymysql.MySQLError as exc:
-        raise ConfigError(
-            f"Cannot connect to MySQL database {database!r}: {exc}"
-        ) from exc
+        target = f"database {database!r}" if database else "server"
+        raise ConfigError(f"Cannot connect to MySQL {target}: {exc}") from exc
 
     try:
         yield connection
     finally:
         connection.close()
+
+
+@contextmanager
+def server_connection(
+    settings: Settings,
+    autocommit: bool = True,
+) -> Iterator[pymysql.connections.Connection]:
+    """Server-level connection with no default schema selected.
+
+    Used by read-only metadata checks (``python -m etl doctor``) so a missing
+    schema can be reported instead of failing the connection itself.
+    """
+    with _connection(settings, None, autocommit) as connection:
+        yield connection
 
 
 @contextmanager

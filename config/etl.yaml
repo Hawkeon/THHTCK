@@ -48,3 +48,8 @@ dq:
     uniqueness: 0.95
     consistency: 0.95
     timeliness: 0.95
+
+retention:
+  # Default number of most recent terminal batches kept by
+  # `python -m etl retention`; RUNNING batches are always protected.
+  keep: 10

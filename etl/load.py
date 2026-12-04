@@ -22,7 +22,8 @@ Transaction ownership:
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -35,6 +36,11 @@ from .logging import get_logger
 from .models import LoadStats, PaymentCanonical, RejectRecord, StudentCanonical
 
 logger = get_logger(__name__)
+
+# Rows per executemany round trip. Small enough to stay well under
+# max_allowed_packet for the widest row (payments), large enough that a
+# 100k-row load is a couple of dozen round trips instead of 100k.
+_BATCH_SIZE = 1000
 
 _REJECT_INSERT_SQL = """
     INSERT INTO etl_reject
@@ -191,46 +197,101 @@ def _fetch_payment_versions(connection: Any) -> dict[str, datetime | None]:
         }
 
 
-def _insert_student(
-    connection: Any,
+def _student_insert_row(
     student: StudentCanonical,
     batch_id: str,
-) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute(
-            _STUDENT_INSERT_SQL,
-            (
-                student.ma_sv,
-                student.ho_ten,
-                student.ngay_sinh,
-                student.email,
-                student.lop,
-                student.khoa,
-                student.source_updated_at,
-                batch_id,
-            ),
-        )
+) -> tuple[Any, ...]:
+    return (
+        student.ma_sv,
+        student.ho_ten,
+        student.ngay_sinh,
+        student.email,
+        student.lop,
+        student.khoa,
+        student.source_updated_at,
+        batch_id,
+    )
 
 
-def _update_student(
-    connection: Any,
+def _student_update_row(
     student: StudentCanonical,
     batch_id: str,
+) -> tuple[Any, ...]:
+    return (
+        student.ho_ten,
+        student.ngay_sinh,
+        student.email,
+        student.lop,
+        student.khoa,
+        student.source_updated_at,
+        batch_id,
+        student.ma_sv,
+    )
+
+
+def _payment_insert_row(
+    payment: PaymentCanonical,
+    student_sk: int,
+    batch_id: str,
+) -> tuple[Any, ...]:
+    return (
+        payment.ma_giao_dich,
+        student_sk,
+        payment.so_tien,
+        payment.ngay_thanh_toan,
+        payment.hoc_ky,
+        payment.trang_thai,
+        payment.source_updated_at,
+        batch_id,
+    )
+
+
+def _payment_update_row(
+    payment: PaymentCanonical,
+    student_sk: int,
+    batch_id: str,
+) -> tuple[Any, ...]:
+    return (
+        student_sk,
+        payment.so_tien,
+        payment.ngay_thanh_toan,
+        payment.hoc_ky,
+        payment.trang_thai,
+        payment.source_updated_at,
+        batch_id,
+        payment.ma_giao_dich,
+    )
+
+
+def _executemany_chunks(
+    connection: Any,
+    sql: str,
+    rows: Sequence[tuple[Any, ...]],
 ) -> None:
+    """Run ``rows`` through executemany in bounded chunks."""
+    for start in range(0, len(rows), _BATCH_SIZE):
+        chunk = rows[start : start + _BATCH_SIZE]
+        with connection.cursor() as cursor:
+            cursor.executemany(sql, chunk)
+
+
+def _execute_repeated_updates(
+    connection: Any,
+    sql: str,
+    rows: Iterable[tuple[Any, ...]],
+) -> None:
+    """Preserve per-key operation order for keys repeated in one input list.
+
+    The transform layer deduplicates business keys, so this path is only for
+    direct callers that pass the same key twice: those updates must run in
+    input order after the bulk insert of the first occurrence.
+    """
+    rows = list(rows)
+    if not rows:
+        return
     with connection.cursor() as cursor:
-        cursor.execute(
-            _STUDENT_UPDATE_SQL,
-            (
-                student.ho_ten,
-                student.ngay_sinh,
-                student.email,
-                student.lop,
-                student.khoa,
-                student.source_updated_at,
-                batch_id,
-                student.ma_sv,
-            ),
-        )
+        for row in rows:
+            cursor.execute(sql, row)
 
 
 def _apply_students(
@@ -241,10 +302,15 @@ def _apply_students(
     stats = LoadStats()
     versions = _fetch_student_versions(connection)
     stale_rejects: list[RejectRecord] = []
+    occurrences = Counter(student.ma_sv for student in students)
+
+    insert_rows: list[tuple[Any, ...]] = []
+    update_rows: list[tuple[Any, ...]] = []
+    repeated_update_rows: list[tuple[Any, ...]] = []
 
     for student in students:
         if student.ma_sv not in versions:
-            _insert_student(connection, student, batch_id)
+            insert_rows.append(_student_insert_row(student, batch_id))
             versions[student.ma_sv] = student.source_updated_at
             stats.inserted += 1
             continue
@@ -262,55 +328,18 @@ def _apply_students(
             )
             continue
 
-        _update_student(connection, student, batch_id)
+        update_row = _student_update_row(student, batch_id)
+        if occurrences[student.ma_sv] > 1:
+            repeated_update_rows.append(update_row)
+        else:
+            update_rows.append(update_row)
         versions[student.ma_sv] = student.source_updated_at
         stats.updated += 1
 
+    _executemany_chunks(connection, _STUDENT_INSERT_SQL, insert_rows)
+    _executemany_chunks(connection, _STUDENT_UPDATE_SQL, update_rows)
+    _execute_repeated_updates(connection, _STUDENT_UPDATE_SQL, repeated_update_rows)
     return stats, stale_rejects
-
-
-def _insert_payment(
-    connection: Any,
-    payment: PaymentCanonical,
-    student_sk: int,
-    batch_id: str,
-) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute(
-            _PAYMENT_INSERT_SQL,
-            (
-                payment.ma_giao_dich,
-                student_sk,
-                payment.so_tien,
-                payment.ngay_thanh_toan,
-                payment.hoc_ky,
-                payment.trang_thai,
-                payment.source_updated_at,
-                batch_id,
-            ),
-        )
-
-
-def _update_payment(
-    connection: Any,
-    payment: PaymentCanonical,
-    student_sk: int,
-    batch_id: str,
-) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute(
-            _PAYMENT_UPDATE_SQL,
-            (
-                student_sk,
-                payment.so_tien,
-                payment.ngay_thanh_toan,
-                payment.hoc_ky,
-                payment.trang_thai,
-                payment.source_updated_at,
-                batch_id,
-                payment.ma_giao_dich,
-            ),
-        )
 
 
 def _apply_payments(
@@ -322,6 +351,11 @@ def _apply_payments(
     versions = _fetch_payment_versions(connection)
     student_keys = _fetch_student_keys(connection)
     stale_rejects: list[RejectRecord] = []
+    occurrences = Counter(payment.ma_giao_dich for payment in payments)
+
+    insert_rows: list[tuple[Any, ...]] = []
+    update_rows: list[tuple[Any, ...]] = []
+    repeated_update_rows: list[tuple[Any, ...]] = []
 
     for payment in payments:
         student_sk = student_keys.get(payment.ma_sv)
@@ -332,7 +366,7 @@ def _apply_payments(
             )
 
         if payment.ma_giao_dich not in versions:
-            _insert_payment(connection, payment, student_sk, batch_id)
+            insert_rows.append(_payment_insert_row(payment, student_sk, batch_id))
             versions[payment.ma_giao_dich] = payment.source_updated_at
             stats.inserted += 1
             continue
@@ -350,10 +384,17 @@ def _apply_payments(
             )
             continue
 
-        _update_payment(connection, payment, student_sk, batch_id)
+        update_row = _payment_update_row(payment, student_sk, batch_id)
+        if occurrences[payment.ma_giao_dich] > 1:
+            repeated_update_rows.append(update_row)
+        else:
+            update_rows.append(update_row)
         versions[payment.ma_giao_dich] = payment.source_updated_at
         stats.updated += 1
 
+    _executemany_chunks(connection, _PAYMENT_INSERT_SQL, insert_rows)
+    _executemany_chunks(connection, _PAYMENT_UPDATE_SQL, update_rows)
+    _execute_repeated_updates(connection, _PAYMENT_UPDATE_SQL, repeated_update_rows)
     return stats, stale_rejects
 
 

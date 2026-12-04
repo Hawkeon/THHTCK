@@ -28,5 +28,16 @@ source:
     - updated_at
 
 dq:
+  # Informational flags (unchanged): warn/fail levels for the report.
   warn_below: 0.90
   fail_below: 0.75
+  # Enforceable gate. policy=warn only logs; policy=fail aborts the batch
+  # before dim/fact when any dimension is below its minimum. Omit the keys to
+  # keep the report-only behaviour.
+  policy: warn
+  min_thresholds:
+    completeness: 0.90
+    validity: 0.90
+    uniqueness: 0.95
+    consistency: 0.95
+    timeliness: 0.95

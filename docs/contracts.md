@@ -305,6 +305,7 @@ create_batch(RUNNING)  [commit ngay]
 | `INVALID_HEADER` | Fatal | Thiếu/sai cột CSV | Dừng batch |
 | `INVALID_SCHEMA` | Fatal | Schema bảng nguồn lệch danh sách cột kỳ vọng (`source.expected_columns`) | Dừng batch |
 | `INVALID_ENCODING` | Fatal | Không đọc được file | Dừng batch |
+| `DQ_THRESHOLD_EXCEEDED` | Fatal | `dq.policy=fail` và một dimension dưới `dq.min_thresholds` | Dừng batch trước khi load dim/fact; reject transform vẫn durable |
 | `DB_UNAVAILABLE` | Fatal | Không kết nối DB | Dừng batch |
 | `UNKNOWN_ERROR` | Fatal | Lỗi không xác định | Dừng batch, log stacktrace |
 
@@ -410,7 +411,21 @@ rules:
 
 batch:
   mode: full
+
+dq:
+  warn_below: 0.90
+  fail_below: 0.75
+  policy: warn            # warn | fail
+  min_thresholds:         # per-dimension minimum, 0..1
+    completeness: 0.90
+    validity: 0.90
+    uniqueness: 0.95
+    consistency: 0.95
+    timeliness: 0.95
 ```
+
+- `dq.policy` mặc định là `warn`; bỏ `policy` và `min_thresholds` giữ nguyên hành vi cũ (chỉ báo cáo, không chặn load).
+- `dq.min_thresholds` chỉ chứa các dimension trong `completeness`, `validity`, `uniqueness`, `consistency`, `timeliness`; giá trị ngoài khoảng 0..1 hoặc tên dimension lạ là `ConfigError`.
 
 `.env`:
 

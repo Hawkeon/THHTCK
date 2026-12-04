@@ -17,7 +17,18 @@ htmlcov/
 # Runtime artifacts
 artifacts/*
 !artifacts/.gitkeep
+# Benchmark summaries are small deterministic evidence and stay reviewable;
+# the generated fixture and per-run pipeline output do not.
+!artifacts/bench/
+artifacts/bench/generated/
+artifacts/bench/pipeline/
 data/landing/
+
+# Local tool state (ruflo/agentdb, Claude Code session data)
+.claude/
+agentdb.rvf
+agentdb.rvf.lock
+ruvector.db
 
 # Logs
 *.log
@@ -36,3 +47,6 @@ mysql_data/
 # Build artifacts
 dist/
 
+
+# Profiler output from scripts/benchmark.py --profile
+*.prof

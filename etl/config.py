@@ -26,6 +26,10 @@ DQ_DIMENSIONS = (
 )
 DQ_POLICIES = ("warn", "fail")
 
+# MySQL advisory lock names are limited to 64 characters.
+DEFAULT_RUN_LOCK_NAME = "etl_pipeline_run"
+MAX_LOCK_NAME_LENGTH = 64
+
 
 @dataclass(frozen=True)
 class DbSettings:
@@ -66,13 +70,28 @@ class Settings:
     expected_source_columns: tuple[str, ...] | None = None
     dq_warn_below: float | None = None
     dq_fail_below: float | None = None
+    retention_keep: int | None = None
     # DQ gate: per-dimension minimums plus the warn|fail policy. Both default
     # to None/absent, which preserves the pre-gate behaviour (report only).
     dq_policy: str | None = None
     dq_min_thresholds: tuple[tuple[str, float], ...] | None = None
+    # ``python -m etl doctor`` free-disk threshold; None means "use the
+    # command's built-in default" (DEFAULT_MIN_FREE_DISK_MB in etl.doctor).
+    doctor_min_free_disk_mb: int | None = None
     # Late-arrival / overlap window applied to the watermark boundary.
     # ``0`` keeps the strict ``updated_at > watermark`` rule from the contract.
     incremental_overlap_seconds: int = 0
+    # Concurrency: one advisory lock name for every run plus the number of
+    # seconds GET_LOCK waits before refusing a concurrent run.
+    run_lock_name: str = DEFAULT_RUN_LOCK_NAME
+    run_lock_timeout: int = 10
+    # Transient-DB retry policy (1205/1213/2006/2013 only).
+    retry_attempts: int = 3
+    retry_base_delay: float = 0.2
+    retry_max_delay: float = 5.0
+    # Post-load integrity gate. Default false: ``verify`` stays an explicit,
+    # read-only command and the pipeline only enforces it when asked.
+    verify_enabled: bool = False
 
 
 def _require(mapping: dict[str, Any], key: str, section: str) -> Any:
@@ -104,6 +123,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     if not isinstance(raw, dict):
         raise ConfigError(f"Config root must be a mapping: {path}")
 
+    doctor_min_free: int | None = None
     try:
         db = DbSettings(
             host=os.getenv("MYSQL_HOST", "127.0.0.1"),
@@ -193,8 +213,71 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
                     )
                 parsed.append((name, value))
             min_thresholds = tuple(parsed)
+
+        retention_raw = raw.get("retention") or {}
+        if not isinstance(retention_raw, dict):
+            raise ConfigError(f"retention section must be a mapping in {path}")
+        retention_keep = retention_raw.get("keep")
+        if retention_keep is not None:
+            retention_keep = int(retention_keep)
+            if retention_keep < 0:
+                raise ConfigError(
+                    f"retention.keep must be >= 0 in {path}, got {retention_keep}"
+                )
+
+        retry_raw = raw.get("retry") or {}
+        if not isinstance(retry_raw, dict):
+            raise ConfigError(f"retry section must be a mapping in {path}")
+        retry_attempts = int(retry_raw.get("attempts", 3))
+        retry_base_delay = float(retry_raw.get("base_delay_seconds", 0.2))
+        retry_max_delay = float(retry_raw.get("max_delay_seconds", 5.0))
+        if retry_attempts < 1:
+            raise ConfigError(
+                f"retry.attempts must be >= 1 in {path}, got {retry_attempts}"
+            )
+        if retry_base_delay < 0 or retry_max_delay < 0:
+            raise ConfigError(
+                f"retry delays must be >= 0 in {path}, got "
+                f"base={retry_base_delay}, max={retry_max_delay}"
+            )
+
+        lock_raw = raw.get("lock") or {}
+        if not isinstance(lock_raw, dict):
+            raise ConfigError(f"lock section must be a mapping in {path}")
+        run_lock_name = str(lock_raw.get("name", DEFAULT_RUN_LOCK_NAME)).strip()
+        run_lock_timeout = int(lock_raw.get("timeout_seconds", 10))
+        if not run_lock_name or len(run_lock_name) > MAX_LOCK_NAME_LENGTH:
+            raise ConfigError(
+                f"lock.name must be 1-{MAX_LOCK_NAME_LENGTH} characters in "
+                f"{path}, got {run_lock_name!r}"
+            )
+        if run_lock_timeout < 0:
+            raise ConfigError(
+                f"lock.timeout_seconds must be >= 0 in {path}, "
+                f"got {run_lock_timeout}"
+            )
+
+        doctor_raw = raw.get("doctor") or {}
+        if not isinstance(doctor_raw, dict):
+            raise ConfigError(f"doctor section must be a mapping in {path}")
+        min_free_raw = doctor_raw.get("min_free_disk_mb")
+        doctor_min_free = (
+            int(min_free_raw) if min_free_raw is not None else None
+        )
+        if doctor_min_free is not None and doctor_min_free < 0:
+            raise ConfigError(
+                f"doctor.min_free_disk_mb must be >= 0 in {path}, "
+                f"got {doctor_min_free}"
+            )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid config value in {path}: {exc}") from exc
+
+    verify_raw = raw.get("verify") or {}
+    if not isinstance(verify_raw, dict):
+        raise ConfigError(f"verify section must be a mapping in {path}")
+    verify_enabled_raw = verify_raw.get("enabled", False)
+    if not isinstance(verify_enabled_raw, bool):
+        raise ConfigError(f"verify.enabled must be a boolean in {path}")
 
     batch_raw = raw.get("batch", {}) or {}
     if not isinstance(batch_raw, dict):
@@ -231,7 +314,15 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         dq_fail_below=fail_below,
         dq_policy=dq_policy,
         dq_min_thresholds=min_thresholds,
+        retention_keep=retention_keep,
+        doctor_min_free_disk_mb=doctor_min_free,
         incremental_overlap_seconds=overlap_seconds,
+        run_lock_name=run_lock_name,
+        run_lock_timeout=run_lock_timeout,
+        retry_attempts=retry_attempts,
+        retry_base_delay=retry_base_delay,
+        retry_max_delay=retry_max_delay,
+        verify_enabled=verify_enabled_raw,
     )
 
 

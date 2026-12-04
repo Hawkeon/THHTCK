@@ -289,7 +289,8 @@ thường gặp: MySQL chưa lên (`DB_UNAVAILABLE`), CSV sai header/encoding
 Chạy `pytest -q -m "not integration"` để kiểm tra phần không cần DB. Tripwire
 chặn cả kết nối MySQL qua fixture hoặc alias đã import mà test chưa đánh dấu.
 
-Mọi test mở MySQL đều mang marker `integration`; `db` được giữ như alias cũ.
+Marker `db` ở function, class hoặc module được chuẩn hóa thành `integration`
+trước bước chọn `-m`; cả hai cách đánh dấu đều thuộc integration suite.
 Integration/full suite cần **instance test riêng có cả hai schema**, được
 bootstrap bằng SQL và init script của repository. Không dùng database demo.
 Ví dụ sau khi đã tạo instance test riêng ở cổng 13309 và cấu hình credentials
@@ -430,19 +431,25 @@ Chi tiết giả định (dùng chung host/port): `docs/decision-log.md` D19.
 ```bash
 python scripts/acceptance.py --dry-run   # in kế hoạch, không chạm DB/file
 python scripts/acceptance.py             # chạy thật, ghi docs/evidence/*.md
-python scripts/acceptance.py --reset     # CHỈ chủ dự án: xoá volume MySQL
+python scripts/acceptance.py --reset --reset-manifest /path/to/owned-qa.json
 ```
 
 Chạy pytest, run 1, run 2, ba kịch bản chaos, trace T08/T09, DQ T10/T11 và
 drift T12; mọi kết quả đọc từ exit code / DB / artifact JSON, không đoán log.
 Ghi `docs/evidence/acceptance-report.md` và `docs/evidence/report-tables.md`.
 Artifact của T03–T07 (và T11 dùng chung) nằm bền vững dưới
-`docs/evidence/runs/run_<batch_id>/` và được commit, nên mỗi batch id được báo
+`docs/evidence/runs/run_<batch_id>/` trên máy đã chạy; trạng thái commit không
+được suy ra từ việc sinh artifact. Mỗi batch id được báo
 cáo trích dẫn đều có file thật phía sau; T11 kiểm tra bảng trend có đúng batch
 id của run 1 và run 2 vừa chạy.
 Exit code: `0` chỉ khi mọi dòng bắt buộc PASS; dòng SKIP (stream chưa merge)
-được liệt kê riêng và không tính PASS. `--reset` phá volume dùng chung — không
-chạy khi còn worker khác.
+được liệt kê riêng và không tính PASS. Acceptance yêu cầu `batch.mode: full`;
+incremental slices có contract riêng. Config DQ gate được giữ nguyên.
+
+`--reset` chỉ hỗ trợ Compose QA dùng một lần, do operator cấp manifest và
+xác nhận sở hữu độc quyền. Xem [reset ownership contract](docs/qa-reset.md).
+Lệnh cũ chỉ có `--reset` bị từ chối trước thao tác phá hủy. Không dùng manifest
+để nhận quyền trên database demo hoặc dự án khác.
 
 Acceptance giữ nguyên T01–T12 và bổ sung ba tiêu chí bắt buộc cho **cả hai FULL
 runs**: T13 đối soát counters và nội dung reject; T14 đối soát stale audit với

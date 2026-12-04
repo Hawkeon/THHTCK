@@ -44,6 +44,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from etl.config import load_settings  # noqa: E402  (path setup above)
 from etl.db import target_connection  # noqa: E402
+from etl.errors import ConfigError  # noqa: E402
+from scripts.acceptance_reset import reset_and_verify  # noqa: E402
 from scripts.acceptance_evidence import inspect_run, reconciliation_results  # noqa: E402
 from scripts.acceptance_runtime import SUBPROCESS_ENV, runtime_environment, safe_message, validate_config, verify_runtime  # noqa: E402
 
@@ -85,11 +87,7 @@ PLAN: tuple[tuple[str, str, str], ...] = (
     ("T16", "Runtime configuration reaches the specified test instance", "verify actual MySQL sockets and schemas"),
 )
 
-RESET_WARNING = (
-    "WARNING: --reset runs `docker compose down -v` and destroys the shared "
-    "MySQL volume. Use it only for the owner's clean final demo, never while "
-    "other workers are running."
-)
+RESET_WARNING = "WARNING: --reset requires an explicit --reset-manifest for an exclusively owned disposable Compose QA; verified resources are destroyed."
 
 
 @dataclass
@@ -414,14 +412,17 @@ def _probe(command: str) -> subprocess.CompletedProcess[str]:
     return _run([sys.executable, "-c", command], timeout=120)
 
 
-def run_acceptance(config_arg: str | None, reset: bool) -> int:
+def run_acceptance(config_arg: str | None, reset: bool, reset_manifest: str | None = None) -> int:
     source_config = Path(config_arg or os.getenv("ETL_CONFIG") or PROJECT_ROOT / "config" / "etl.yaml")
     if not source_config.is_absolute():
         source_config = PROJECT_ROOT / source_config
     try:
         validate_config(source_config)
         settings = load_settings(source_config)
-        runtime = verify_runtime(settings)
+        if settings.batch_mode != 'full':
+            raise ConfigError('Acceptance T03/T04 require batch.mode=full; incremental slices have a separate contract')
+        with runtime_environment(settings, source_config):
+            runtime = reset_and_verify(settings, reset_manifest) if reset else verify_runtime(settings)
     except Exception as exc:
         results = [Result("T16", "Runtime configuration reaches the specified test instance", "FAIL", safe_message(exc), "verify actual MySQL sockets and schemas")]
         pre = {table: None for table in ("dim_sinh_vien", "fact_thanh_toan", "stg_sinh_vien", "stg_thanh_toan", "etl_reject")}
@@ -437,10 +438,6 @@ def run_acceptance(config_arg: str | None, reset: bool) -> int:
     temp_config = _write_temp_config(source_config, artifacts_dir, tmp_dir)
 
     with runtime_environment(settings, temp_config):
-        if reset:
-            print(RESET_WARNING)
-            _run(["docker", "compose", "down", "-v"])
-            _run(["docker", "compose", "up", "-d", "--wait"])
         return _execute_acceptance(settings, artifacts_dir, temp_config, runtime)
 
 
@@ -849,6 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="DESTRUCTIVE: docker compose down -v + up -d --wait first",
     )
     parser.add_argument("--config", default=None, help="Path to config/etl.yaml")
+    parser.add_argument("--reset-manifest", default=None, help="Operator-approved disposable QA inventory; mandatory with --reset")
     return parser
 
 
@@ -858,7 +856,7 @@ def main(argv: list[str] | None = None) -> int:
         print_dry_run()
         return 0
     try:
-        return run_acceptance(args.config, args.reset)
+        return run_acceptance(args.config, args.reset, args.reset_manifest)
     except Exception as exc:  # noqa: BLE001 - report, never a bare traceback
         print(f"Acceptance harness failed: {safe_message(exc)}", file=sys.stderr)
         return 1

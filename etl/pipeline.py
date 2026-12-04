@@ -42,6 +42,7 @@ from .models import (
     TransformResult,
 )
 from .retry import retry_transient
+from .timing import StageTimings
 from .transform import transform_payments, transform_students
 from .verify import verify_batch, write_checksum_baseline
 from .watermark import (
@@ -266,6 +267,32 @@ def run(
     a full snapshot. The watermark is advanced atomically with the SUCCESS
     batch transition only; a FAILED or rolled-back batch never moves it.
 
+    Thin wrapper around :func:`_run` that always flushes the opt-in stage
+    timings (``ETL_STAGE_TIMINGS``), including on failure. When the variable is
+    unset this is a no-op and behavior is unchanged.
+    """
+    timings = StageTimings.from_env()
+    try:
+        return _run(
+            settings=settings,
+            dry_run=dry_run,
+            chaos=chaos,
+            incremental=incremental,
+            timings=timings,
+        )
+    finally:
+        timings.write()
+
+
+def _run(
+    settings: Settings | None = None,
+    dry_run: bool = False,
+    chaos: str | None = None,
+    incremental: bool | None = None,
+    timings: StageTimings | None = None,
+) -> int:
+    """Run the full ETL pipeline.
+
     Steps:
       1. create batch (RUNNING) and the per-run artifact directory
       2. extract students + payments (A)
@@ -291,6 +318,7 @@ def run(
         )
 
     resolved = settings or get_settings()
+    timings = timings or StageTimings()
     if incremental is None:
         incremental = resolved.batch_mode == "incremental"
     batch_id = str(uuid.uuid4())
@@ -334,6 +362,7 @@ def run(
             "ensure watermark table",
             lambda: ensure_watermark_table(resolved),
         )
+        timings.mark("setup_and_create_batch")
 
         student_since = None
         payment_since = None
@@ -373,6 +402,7 @@ def run(
                 batch_id, student_settings, since=student_since
             ),
         )
+        timings.mark("extract_students", rows=extracted_students)
 
         if chaos == "source_down":
             # Assumption: the spec says "wrong port", but DbSettings shares one
@@ -398,12 +428,14 @@ def run(
                     batch_id, resolved, since=payment_since
                 ),
             )
+        timings.mark("extract_payments", rows=extracted_payments)
 
         student_result = _retry(
             resolved,
             "transform students",
             lambda: transform_students(batch_id, resolved),
         )
+        timings.mark("transform_students", rows=student_result.input_count)
         valid_students = _students_of(student_result)
         known_student_ids = {student.ma_sv for student in valid_students} | (
             _retry(
@@ -412,11 +444,13 @@ def run(
                 lambda: get_existing_student_ids(resolved),
             )
         )
+        timings.mark("known_student_ids")
         payment_result = _retry(
             resolved,
             "transform payments",
             lambda: transform_payments(batch_id, known_student_ids, resolved),
         )
+        timings.mark("transform_payments", rows=payment_result.input_count)
         valid_payments = _payments_of(payment_result)
 
         all_rejects = [*student_result.rejects, *payment_result.rejects]
@@ -425,6 +459,7 @@ def run(
             "load rejects",
             lambda: load_rejects(all_rejects, batch_id, resolved),
         )
+        timings.mark("load_rejects", rows=written_rejects)
 
         if chaos == "target_down":
             # Assumption: simulated at the load boundary (shared host/port, see
@@ -500,6 +535,11 @@ def run(
                     chaos,
                 ),
             )
+            timings.mark(
+                "load",
+                rows=len(valid_students) + len(valid_payments),
+            )
+            timings.mark("stale_rejects_read", rows=len(stale_rejects))
 
         all_reject_rows = [*all_rejects, *stale_rejects]
         load_stats = {
@@ -523,6 +563,7 @@ def run(
         _write_json(artifacts_dir / "dq_report.json", dq_report)
         _write_rejects_csv(artifacts_dir / "rejects.csv", reject_rows)
         _write_json(artifacts_dir / "counts.json", counts)
+        timings.mark("dq_report_and_artifacts", rows=len(reject_rows))
 
         # Counts are written after the data transaction commits. ``rejected``
         # is the full audit total: transform rejects plus load-time stale
@@ -542,6 +583,7 @@ def run(
                 settings=resolved,
             ),
         )
+        timings.mark("update_batch_counts")
         # Record the checksum baseline verify must reproduce (read-only check
         # 4). This is always written; verification itself stays opt-in.
         write_checksum_baseline(batch_id, resolved.paths.artifacts_dir, resolved)
@@ -578,6 +620,7 @@ def run(
                 watermarks=new_watermarks,
             ),
         )
+        timings.mark("finish_batch")
         logger.info(
             "Pipeline finished: batch=%s status=SUCCESS mode=%s rejects=%d "
             "(transform=%d stale=%d) students=%s payments=%s watermarks=%s",

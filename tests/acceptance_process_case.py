@@ -54,6 +54,28 @@ def execute(case, folder):
         dq={**deepcopy(stages),'reject_by_code':{'STALE_RECORD':2},'dimensions':{k:1.0 for k in DIMENSIONS},'dimension_details':{k:{'numerator':0,'denominator':1} for k in DIMENSIONS}}
         for name,data in [('counts.json',counts),('dq_report.json',dq)]: (directory/name).write_text(json.dumps(data),encoding='utf-8')
         batch={'batch_id':bid,'run_mode':'FULL','status':'SUCCESS','source_file_hash':hashlib.sha256(students).hexdigest(),'extracted':2,'valid':2,'rejected':2,'inserted':0,'updated':0,'skipped':2}
+        # Keep DB, CSV, DQ and batch.rejected mutually consistent while varying
+        # their independent relationship to the load counters.
+        if case == 'zero-stale' or (run_number == 2 and case in ('stale-missing-one','stale-missing-all','stale-extra','stale-wrong-source')):
+            if case == 'zero-stale':
+                rows=[]
+                for stage in counts['load'].values():
+                    stage.update(inserted=0,updated=1,skipped=0)
+                batch.update(inserted=0,updated=2,skipped=0)
+            elif case == 'stale-missing-one': rows=rows[:1]
+            elif case == 'stale-missing-all': rows=[]
+            elif case == 'stale-extra': rows=rows+[deepcopy(rows[0])]
+            elif case == 'stale-wrong-source': rows=[{**r,'source':'CSV'} for r in rows]
+            rows_by_id[bid]=rows
+            batch['rejected']=len(rows)
+            dq['reject_by_code']={'STALE_RECORD':len(rows)} if rows else {}
+            with (directory/'rejects.csv').open('w',encoding='utf-8',newline='') as handle:
+                writer=csv.DictWriter(handle,fieldnames=REJECT_FIELDS);writer.writeheader()
+                writer.writerows({**{k:r[k] for k in REJECT_FIELDS if k!='raw'},'raw':r['raw_record']} for r in rows)
+            for name,data in [('counts.json',counts),('dq_report.json',dq)]: (directory/name).write_text(json.dumps(data),encoding='utf-8')
+        if run_number == 2 and case.startswith('invalid-skipped-'):
+            counts['load']['students']['skipped']={'bool':True,'negative':-1,'float':1.0,'string':'1'}[case.removeprefix('invalid-skipped-')]
+            (directory/'counts.json').write_text(json.dumps(counts),encoding='utf-8')
         if run_number==2:
             if case=='counts':
                 wrong=deepcopy(counts);wrong['load']['students']['skipped']=0

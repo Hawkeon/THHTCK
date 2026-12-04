@@ -176,6 +176,18 @@ def inspect_run(run_dir: Path | None, batch: dict | None, captured_counts: dict 
         count_errors.append("etl_batch.rejected != etl_reject rows != rejects.csv rows")
     if rec["dq_stale"] != rec["stale_total"]:
         stale_errors.append(f"DQ STALE={rec['dq_stale']} != etl_reject STALE={rec['stale_total']}")
+    # Only SUCCESS FULL runs reach this contract. In load.py each skipped
+    # canonical row emits exactly one STALE_RECORD/SKIPPED for its source.
+    # Transform duplicates/superseded rows belong to transform rejects;
+    # incremental watermark filtering never enters these FULL load counters.
+    actual_by_source = Counter(r['source'] for r in reject_rows if r['rule_code'] == 'STALE_RECORD')
+    for stage, source in (('students', 'CSV'), ('payments', 'MYSQL')):
+        expected_stale = loads[stage]['skipped']
+        actual_stale = actual_by_source[source]
+        if expected_stale is not None and expected_stale != actual_stale:
+            stale_errors.append(f"batch {bid} {source} stale expected={expected_stale} actual={actual_stale} delta={actual_stale-expected_stale}")
+    if any(r['disposition'] != 'SKIPPED' for r in reject_rows if r['rule_code'] == 'STALE_RECORD'):
+        stale_errors.append(f"batch {bid}: STALE_RECORD disposition must be SKIPPED")
     db_codes = dict(Counter(row["rule_code"] for row in reject_rows))
     if {k:v for k,v in codes.items() if v} != db_codes:
         stale_errors.append("DQ reject_by_code differs from etl_reject")

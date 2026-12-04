@@ -47,6 +47,7 @@ def test_generated_config_preserves_rules_and_absolute_source(tmp_path):
     raw=yaml.safe_load(result.read_text(encoding="utf-8"))
     original=yaml.safe_load(source.read_text(encoding="utf-8"))
     assert raw["rules"]==original["rules"]
+    assert all(raw[key] == original[key] for key in ('dq','batch','incremental'))
     assert raw["paths"]["student_csv"]==str(load_settings(source).paths.student_csv)
     assert raw["paths"]["artifacts_dir"]==str(tmp_path/"persistent")
 

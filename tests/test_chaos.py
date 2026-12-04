@@ -80,8 +80,9 @@ def _purge(settings: Settings, batch_id: str) -> None:
             cursor.execute(
                 "DELETE FROM etl_batch WHERE batch_id = %s "
                 "AND NOT EXISTS (SELECT 1 FROM dim_sinh_vien WHERE etl_batch_id = %s) "
-                "AND NOT EXISTS (SELECT 1 FROM fact_thanh_toan WHERE etl_batch_id = %s)",
-                (batch_id, batch_id, batch_id),
+                "AND NOT EXISTS (SELECT 1 FROM fact_thanh_toan WHERE etl_batch_id = %s) "
+                "AND NOT EXISTS (SELECT 1 FROM etl_watermark WHERE last_batch_id = %s)",
+                (batch_id, batch_id, batch_id, batch_id),
             )
     # Windows keeps etl.log locked while the handler is open; close handlers
     # before removing the per-run artifact directory.

@@ -1,8 +1,8 @@
-"""Shared fixtures for the stream C tests.
+"""Fixtures for an exclusively owned test MySQL instance.
 
-The load/batch tests talk to the shared MySQL instance from docker-compose.yml.
-They only touch their own rows: unique ``SV98x`` / ``GD98xxxx`` ids and one
-batch id per test, all removed again afterwards.
+DB tests require explicit operator ownership, a session advisory lock and full
+row restoration of source, warehouse, staging, audit and watermark state.
+Never point these fixtures at a shared demo or application database.
 """
 
 from __future__ import annotations
@@ -21,6 +21,14 @@ from etl.config import PROJECT_ROOT, Settings, load_settings
 from etl.db import target_connection
 from etl.errors import ConfigError
 from tests.db_isolation import preserve_database
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Normalize legacy db markers before pytest's -m selection runs."""
+    for item in items:
+        if item.get_closest_marker("db") and not item.get_closest_marker("integration"):
+            item.add_marker(pytest.mark.integration)
 
 
 @pytest.fixture(autouse=True)

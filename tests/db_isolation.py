@@ -17,12 +17,13 @@ from etl.db import target_connection, transaction
 # Parents before children for restore; the reverse order is safe for DELETE.
 TARGET_TABLES = (
     "etl_batch", "dim_sinh_vien", "fact_thanh_toan",
-    "stg_sinh_vien", "stg_thanh_toan", "etl_reject",
+    "stg_sinh_vien", "stg_thanh_toan", "etl_reject", "etl_watermark",
 )
 KEYS = {
     "etl_batch": "batch_id", "dim_sinh_vien": "student_sk",
     "fact_thanh_toan": "payment_sk", "stg_sinh_vien": "stg_id",
     "stg_thanh_toan": "stg_id", "etl_reject": "reject_id",
+    "etl_watermark": "source_name",
 }
 
 

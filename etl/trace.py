@@ -26,6 +26,8 @@ Assumptions:
   then any string value in the record (the raw row), so a payment rejected
   because of a bad student id is still attributed to that student.
 - ``found`` is true when staging, a reject, or a target row matched.
+- For a SCD2 student, ``target.row`` is the open version (then the latest one
+  by ``valid_from``), so the trace reports the current dimension image.
 - Staging/reject output is bounded to the ``last`` most recent *matching*
   batches (default 3), ordered by ``etl_batch.started_at`` with ``batch_id``
   as the deterministic tie-breaker. ``last=0`` returns all matching history.
@@ -90,6 +92,8 @@ _STUDENT_TARGET_SQL = """
     FROM dim_sinh_vien d
     LEFT JOIN etl_batch b ON b.batch_id = d.etl_batch_id
     WHERE d.ma_sv = %s
+    ORDER BY d.is_current DESC, d.valid_from DESC, d.student_sk DESC
+    LIMIT 1
 """
 
 _PAYMENT_TARGET_SQL = """

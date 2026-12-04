@@ -12,8 +12,10 @@ Checks:
 2. ``fact_count_reconciliation``: the batch's fact rows match the number of
    payments the batch accepted, read from ``counts.json`` in the batch's
    artifact directory.
-3. ``duplicate_business_keys``: ``dim_sinh_vien.ma_sv`` and
-   ``fact_thanh_toan.ma_giao_dich`` are unique.
+3. ``duplicate_business_keys``: ``fact_thanh_toan.ma_giao_dich`` is unique
+   and ``dim_sinh_vien`` has exactly one open version per ``ma_sv`` (closed
+   history rows are expected under SCD2, so only ``is_current = 1`` rows are
+   grouped).
 4. ``batch_checksum``: a deterministic SHA-256 over the batch's loaded keys
    and amounts matches the baseline recorded at load time, so replaying the
    same batch yields the same value and a tampered amount is detected.
@@ -75,6 +77,7 @@ _BATCH_ORPHAN_FACTS_SQL = """
 _DUPLICATE_STUDENT_KEYS_SQL = """
     SELECT ma_sv AS business_key, COUNT(*) AS n
     FROM dim_sinh_vien
+    WHERE is_current = 1
     GROUP BY ma_sv
     HAVING COUNT(*) > 1
     ORDER BY ma_sv

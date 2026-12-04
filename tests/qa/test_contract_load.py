@@ -100,7 +100,9 @@ def test_load_students_newer_source_updated_at_updates(qa, settings) -> None:
     assert (stats.inserted, stats.updated, stats.skipped) == (0, 1, 0)
     with qa.db.cursor() as cursor:
         cursor.execute(
-            "SELECT email FROM dim_sinh_vien WHERE ma_sv = %s", (student_id,)
+            "SELECT email FROM dim_sinh_vien "
+            "WHERE ma_sv = %s AND is_current = 1",
+            (student_id,),
         )
         assert cursor.fetchone()["email"] == "new@example.edu.vn"
 
@@ -139,7 +141,9 @@ def test_stale_incoming_is_skipped_and_logged(
     assert (stats.inserted, stats.updated, stats.skipped) == (0, 0, 1)
     with qa.db.cursor() as cursor:
         cursor.execute(
-            "SELECT email FROM dim_sinh_vien WHERE ma_sv = %s", (student_id,)
+            "SELECT email FROM dim_sinh_vien "
+            "WHERE ma_sv = %s AND is_current = 1",
+            (student_id,),
         )
         assert cursor.fetchone()["email"] == "base@example.edu.vn"
 
@@ -171,7 +175,9 @@ def test_null_source_updated_at_does_not_repeat_update(qa, settings) -> None:
     assert (stats.inserted, stats.updated, stats.skipped) == (0, 0, 1)
     with qa.db.cursor() as cursor:
         cursor.execute(
-            "SELECT email FROM dim_sinh_vien WHERE ma_sv = %s", (student_id,)
+            "SELECT email FROM dim_sinh_vien "
+            "WHERE ma_sv = %s AND is_current = 1",
+            (student_id,),
         )
         assert cursor.fetchone()["email"] == "first@example.edu.vn"
 

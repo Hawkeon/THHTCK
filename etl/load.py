@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 import pymysql
@@ -50,20 +50,17 @@ _REJECT_INSERT_SQL = """
 
 _STUDENT_INSERT_SQL = """
     INSERT INTO dim_sinh_vien
-        (ma_sv, ho_ten, ngay_sinh, email, lop, khoa, source_updated_at, etl_batch_id)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        (ma_sv, ho_ten, ngay_sinh, email, lop, khoa, source_updated_at,
+         valid_from, valid_to, is_current, version, etl_batch_id)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NULL, 1, %s, %s)
 """
 
-_STUDENT_UPDATE_SQL = """
+_STUDENT_CLOSE_SQL = """
     UPDATE dim_sinh_vien
-    SET ho_ten = %s,
-        ngay_sinh = %s,
-        email = %s,
-        lop = %s,
-        khoa = %s,
-        source_updated_at = %s,
-        etl_batch_id = %s
-    WHERE ma_sv = %s
+    SET valid_to = %s,
+        is_current = 0
+    WHERE student_sk = %s
+      AND is_current = 1
 """
 
 _PAYMENT_INSERT_SQL = """
@@ -85,9 +82,14 @@ _PAYMENT_UPDATE_SQL = """
     WHERE ma_giao_dich = %s
 """
 
-_SELECT_STUDENT_VERSIONS_SQL = "SELECT ma_sv, source_updated_at FROM dim_sinh_vien"
+_SELECT_STUDENT_VERSIONS_SQL = """
+    SELECT student_sk, ma_sv, ho_ten, ngay_sinh, email, lop, khoa,
+           source_updated_at, valid_from, valid_to, is_current, version
+    FROM dim_sinh_vien
+    ORDER BY ma_sv, valid_from, student_sk
+"""
 
-_SELECT_STUDENT_KEYS_SQL = "SELECT ma_sv, student_sk FROM dim_sinh_vien"
+_STUDENT_ATTRIBUTES = ("ho_ten", "ngay_sinh", "email", "lop", "khoa")
 
 _SELECT_PAYMENT_VERSIONS_SQL = (
     "SELECT ma_giao_dich, source_updated_at FROM fact_thanh_toan"
@@ -176,16 +178,115 @@ def _load_rejects_impl(
     return len(rows)
 
 
-def _fetch_student_versions(connection: Any) -> dict[str, datetime | None]:
+def _fetch_student_history(connection: Any) -> dict[str, list[dict[str, Any]]]:
+    """Return every dim version grouped by business key, oldest first."""
+    history: dict[str, list[dict[str, Any]]] = {}
     with connection.cursor() as cursor:
         cursor.execute(_SELECT_STUDENT_VERSIONS_SQL)
-        return {row["ma_sv"]: row["source_updated_at"] for row in cursor.fetchall()}
+        for row in cursor.fetchall():
+            history.setdefault(row["ma_sv"], []).append(row)
+    return history
 
 
-def _fetch_student_keys(connection: Any) -> dict[str, int]:
-    with connection.cursor() as cursor:
-        cursor.execute(_SELECT_STUDENT_KEYS_SQL)
-        return {row["ma_sv"]: row["student_sk"] for row in cursor.fetchall()}
+def _open_version(versions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for version in versions:
+        if version["is_current"] and version["valid_to"] is None:
+            return version
+    return None
+
+
+def _attributes_changed(
+    student: StudentCanonical,
+    version: dict[str, Any],
+) -> bool:
+    """True when any SCD2 attribute differs from the open version."""
+    return any(
+        getattr(student, attribute) != version[attribute]
+        for attribute in _STUDENT_ATTRIBUTES
+    )
+
+
+def _load_timestamp() -> datetime:
+    """Timestamp used as valid_from when the source has no updated_at."""
+    return datetime.now()
+
+
+def _transition_timestamp(
+    incoming: datetime,
+    current_valid_from: datetime,
+) -> datetime:
+    """Start of the new version, and end of the version being closed.
+
+    The documented rule is half-open: the old version is valid up to (not
+    including) the incoming ``source_updated_at``. If that timestamp is not
+    after the stored ``valid_from`` (possible when the first load had a NULL
+    source timestamp), the transition is clamped to one microsecond after the
+    stored ``valid_from`` so no version gets an inverted interval.
+    """
+    if incoming <= current_valid_from:
+        return current_valid_from + timedelta(microseconds=1)
+    return incoming
+
+
+def _resolve_student_sk(
+    versions: list[dict[str, Any]],
+    payment_date: date,
+) -> int:
+    """Pick the dim version valid at ``payment_date`` (deterministic).
+
+    Primary rule: ``valid_from <= payment_date < valid_to`` with an open
+    version (``valid_to IS NULL``) covering later dates. A DATE has no time
+    component, so it is compared at 00:00:00.
+
+    Fallback when no version covers the date:
+    - date before the first version -> earliest version;
+    - date after the last closed version but no open row -> latest version.
+    Ties break on ``version`` then ``student_sk``; the result is reproducible.
+    """
+    at = datetime.combine(payment_date, time.min)
+    covering = [
+        version
+        for version in versions
+        if version["valid_from"] is not None
+        and version["valid_from"] <= at
+        and (version["valid_to"] is None or at < version["valid_to"])
+    ]
+    if covering:
+        chosen = max(
+            covering,
+            key=lambda version: (
+                version["valid_from"],
+                version["version"],
+                version["student_sk"],
+            ),
+        )
+        return int(chosen["student_sk"])
+
+    started = [
+        version
+        for version in versions
+        if version["valid_from"] is not None and version["valid_from"] <= at
+    ]
+    if started:
+        chosen = max(
+            started,
+            key=lambda version: (
+                version["valid_from"],
+                version["version"],
+                version["student_sk"],
+            ),
+        )
+        return int(chosen["student_sk"])
+
+    earliest = min(
+        versions,
+        key=lambda version: (
+            version["valid_from"] or datetime.min,
+            version["version"],
+            version["student_sk"],
+        ),
+    )
+    return int(earliest["student_sk"])
 
 
 def _fetch_payment_versions(connection: Any) -> dict[str, datetime | None]:
@@ -200,6 +301,9 @@ def _fetch_payment_versions(connection: Any) -> dict[str, datetime | None]:
 def _student_insert_row(
     student: StudentCanonical,
     batch_id: str,
+    *,
+    valid_from: datetime,
+    version: int,
 ) -> tuple[Any, ...]:
     return (
         student.ma_sv,
@@ -209,24 +313,69 @@ def _student_insert_row(
         student.lop,
         student.khoa,
         student.source_updated_at,
+        valid_from,
+        version,
         batch_id,
     )
 
 
-def _student_update_row(
+def _student_version_row(
+    student: StudentCanonical,
+    *,
+    student_sk: int,
+    valid_from: datetime,
+    version: int,
+) -> dict[str, Any]:
+    """In-memory image of the row just written, for repeated keys in a batch."""
+    row: dict[str, Any] = {
+        "student_sk": student_sk,
+        "ma_sv": student.ma_sv,
+        "source_updated_at": student.source_updated_at,
+        "valid_from": valid_from,
+        "valid_to": None,
+        "is_current": 1,
+        "version": version,
+    }
+    row.update(
+        {attribute: getattr(student, attribute) for attribute in _STUDENT_ATTRIBUTES}
+    )
+    return row
+
+
+def _close_student_version(
+    connection: Any,
+    student_sk: int,
+    *,
+    valid_to: datetime,
+) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute(_STUDENT_CLOSE_SQL, (valid_to, student_sk))
+        if cursor.rowcount != 1:
+            raise LoadError(
+                f"Expected exactly one open dim_sinh_vien row for student_sk "
+                f"{student_sk}, closed {cursor.rowcount}"
+            )
+
+
+def _insert_student_version(
+    connection: Any,
     student: StudentCanonical,
     batch_id: str,
-) -> tuple[Any, ...]:
-    return (
-        student.ho_ten,
-        student.ngay_sinh,
-        student.email,
-        student.lop,
-        student.khoa,
-        student.source_updated_at,
-        batch_id,
-        student.ma_sv,
-    )
+    *,
+    valid_from: datetime,
+    version: int,
+) -> int:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            _STUDENT_INSERT_SQL,
+            _student_insert_row(
+                student,
+                batch_id,
+                valid_from=valid_from,
+                version=version,
+            ),
+        )
+        return int(cursor.lastrowid or 0)
 
 
 def _payment_insert_row(
@@ -294,28 +443,45 @@ def _execute_repeated_updates(
             cursor.execute(sql, row)
 
 
-def _apply_students(
+def _apply_students_sequential(
     connection: Any,
     students: list[StudentCanonical],
     batch_id: str,
+    history: dict[str, list[dict[str, Any]]] | None = None,
 ) -> tuple[LoadStats, list[RejectRecord]]:
+    """Per-row SCD2 load, used for repeated keys and as the bench reference."""
     stats = LoadStats()
-    versions = _fetch_student_versions(connection)
+    if history is None:
+        history = _fetch_student_history(connection)
     stale_rejects: list[RejectRecord] = []
-    occurrences = Counter(student.ma_sv for student in students)
-
-    insert_rows: list[tuple[Any, ...]] = []
-    update_rows: list[tuple[Any, ...]] = []
-    repeated_update_rows: list[tuple[Any, ...]] = []
 
     for student in students:
-        if student.ma_sv not in versions:
-            insert_rows.append(_student_insert_row(student, batch_id))
-            versions[student.ma_sv] = student.source_updated_at
+        versions = history.get(student.ma_sv)
+        if not versions:
+            valid_from = student.source_updated_at or _load_timestamp()
+            student_sk = _insert_student_version(
+                connection,
+                student,
+                batch_id,
+                valid_from=valid_from,
+                version=1,
+            )
+            history[student.ma_sv] = [
+                _student_version_row(
+                    student,
+                    student_sk=student_sk,
+                    valid_from=valid_from,
+                    version=1,
+                )
+            ]
             stats.inserted += 1
             continue
 
-        existing = versions[student.ma_sv]
+        current = _open_version(versions)
+        if current is None:
+            raise LoadError(f"dim_sinh_vien has no open version for {student.ma_sv}")
+
+        existing = current["source_updated_at"]
         if _is_stale(student.source_updated_at, existing):
             stats.skipped += 1
             stale_rejects.append(
@@ -328,17 +494,127 @@ def _apply_students(
             )
             continue
 
-        update_row = _student_update_row(student, batch_id)
-        if occurrences[student.ma_sv] > 1:
-            repeated_update_rows.append(update_row)
-        else:
-            update_rows.append(update_row)
-        versions[student.ma_sv] = student.source_updated_at
+        if not _attributes_changed(student, current):
+            stats.skipped += 1
+            continue
+
+        incoming = student.source_updated_at
+        if incoming is None:
+            # Defensive: ``_is_stale`` already skips NULL unless the stored
+            # timestamp is NULL too, which is also a skip above.
+            stats.skipped += 1
+            continue
+
+        transition = _transition_timestamp(incoming, current["valid_from"])
+        _close_student_version(
+            connection,
+            int(current["student_sk"]),
+            valid_to=transition,
+        )
+        next_version = max(version["version"] for version in versions) + 1
+        student_sk = _insert_student_version(
+            connection,
+            student,
+            batch_id,
+            valid_from=transition,
+            version=next_version,
+        )
+        history[student.ma_sv].append(
+            _student_version_row(
+                student,
+                student_sk=student_sk,
+                valid_from=transition,
+                version=next_version,
+            )
+        )
         stats.updated += 1
 
+    return stats, stale_rejects
+
+
+def _apply_students(
+    connection: Any,
+    students: list[StudentCanonical],
+    batch_id: str,
+) -> tuple[LoadStats, list[RejectRecord]]:
+    """Apply canonical students to the SCD2 dimension.
+
+    ``LoadStats`` counts versions, not physical rows:
+
+    - ``inserted``: a new business key got its first (version 1) row;
+    - ``updated``: an attribute change closed the open version and inserted
+      the next one;
+    - ``skipped``: nothing was versioned (stale/equal timestamp, or a newer
+      timestamp with identical attributes).
+
+    Unique business keys use chunked ``executemany``. If a direct caller passes
+    the same key twice, the per-row path preserves the order of its versions.
+    """
+    occurrences = Counter(student.ma_sv for student in students)
+    if any(count > 1 for count in occurrences.values()):
+        return _apply_students_sequential(connection, students, batch_id)
+
+    stats = LoadStats()
+    history = _fetch_student_history(connection)
+    stale_rejects: list[RejectRecord] = []
+    close_rows: list[tuple[Any, ...]] = []
+    insert_rows: list[tuple[Any, ...]] = []
+
+    for student in students:
+        versions = history.get(student.ma_sv)
+        if not versions:
+            valid_from = student.source_updated_at or _load_timestamp()
+            insert_rows.append(
+                _student_insert_row(
+                    student,
+                    batch_id,
+                    valid_from=valid_from,
+                    version=1,
+                )
+            )
+            stats.inserted += 1
+            continue
+
+        current = _open_version(versions)
+        if current is None:
+            raise LoadError(f"dim_sinh_vien has no open version for {student.ma_sv}")
+
+        existing = current["source_updated_at"]
+        if _is_stale(student.source_updated_at, existing):
+            stats.skipped += 1
+            stale_rejects.append(
+                _stale_reject(
+                    source="CSV",
+                    raw=student.model_dump(mode="json"),
+                    incoming=student.source_updated_at,
+                    existing=existing,
+                )
+            )
+            continue
+
+        if not _attributes_changed(student, current):
+            stats.skipped += 1
+            continue
+
+        incoming = student.source_updated_at
+        if incoming is None:
+            stats.skipped += 1
+            continue
+
+        transition = _transition_timestamp(incoming, current["valid_from"])
+        close_rows.append((transition, int(current["student_sk"])))
+        insert_rows.append(
+            _student_insert_row(
+                student,
+                batch_id,
+                valid_from=transition,
+                version=max(version["version"] for version in versions) + 1,
+            )
+        )
+        stats.updated += 1
+
+    _executemany_chunks(connection, _STUDENT_CLOSE_SQL, close_rows)
     _executemany_chunks(connection, _STUDENT_INSERT_SQL, insert_rows)
-    _executemany_chunks(connection, _STUDENT_UPDATE_SQL, update_rows)
-    _execute_repeated_updates(connection, _STUDENT_UPDATE_SQL, repeated_update_rows)
     return stats, stale_rejects
 
 
@@ -349,7 +625,7 @@ def _apply_payments(
 ) -> tuple[LoadStats, list[RejectRecord]]:
     stats = LoadStats()
     versions = _fetch_payment_versions(connection)
-    student_keys = _fetch_student_keys(connection)
+    student_history = _fetch_student_history(connection)
     stale_rejects: list[RejectRecord] = []
     occurrences = Counter(payment.ma_giao_dich for payment in payments)
 
@@ -358,12 +634,16 @@ def _apply_payments(
     repeated_update_rows: list[tuple[Any, ...]] = []
 
     for payment in payments:
-        student_sk = student_keys.get(payment.ma_sv)
-        if student_sk is None:
+        student_versions = student_history.get(payment.ma_sv)
+        if not student_versions:
             raise LoadError(
                 f"Missing student_sk for {payment.ma_sv} "
                 f"(payment {payment.ma_giao_dich})"
             )
+        student_sk = _resolve_student_sk(
+            student_versions,
+            payment.ngay_thanh_toan,
+        )
 
         if payment.ma_giao_dich not in versions:
             insert_rows.append(_payment_insert_row(payment, student_sk, batch_id))
@@ -471,11 +751,21 @@ def load_students(
     settings: Settings | None = None,
     connection: Any | None = None,
 ) -> LoadStats:
-    """Upsert dim_sinh_vien (SCD1), skipping records older than the stored version.
+    """Load dim_sinh_vien as SCD Type 2 history.
 
-    Load-time STALE_RECORD rejects are written durably after the upserts, on a
-    connection this module owns, so they survive a rollback of the caller's
-    dim/fact transaction.
+    A new ``ma_sv`` gets version 1 open (``valid_from`` = source timestamp, or
+    the load clock when it is NULL). A strictly newer source timestamp with
+    changed attributes closes the open row with ``valid_to`` equal to that
+    incoming timestamp (intervals are half-open: ``valid_from <= t <
+    valid_to``) and inserts the next open version. A newer timestamp with
+    identical attributes, or a timestamp that is equal/older, is skipped
+    without versioning.
+
+    ``LoadStats`` therefore counts versions: ``inserted`` = first version of a
+    business key, ``updated`` = one new version replacing the open one,
+    ``skipped`` = no version written. Load-time STALE_RECORD rejects are
+    written durably after the upserts, on a connection this module owns, so
+    they survive a rollback of the caller's dim/fact transaction.
     """
     stale_rejects: list[RejectRecord] = []
 
@@ -507,7 +797,11 @@ def load_payments(
     settings: Settings | None = None,
     connection: Any | None = None,
 ) -> LoadStats:
-    """Upsert fact_thanh_toan by ma_giao_dich, resolving student_sk.
+    """Upsert fact_thanh_toan by ma_giao_dich, resolving the as-of student_sk.
+
+    The dimension version is chosen with ``valid_from <= ngay_thanh_toan <
+    valid_to`` (open version for later dates); see ``_resolve_student_sk`` for
+    the deterministic fallback when no version covers the date.
 
     Load-time STALE_RECORD rejects are written durably after the upserts, on a
     connection this module owns, so they survive a rollback of the caller's

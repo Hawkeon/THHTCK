@@ -66,48 +66,18 @@ def _reference_load_students(
     settings: Settings | None = None,
     connection: Any | None = None,
 ) -> LoadStats:
-    stale: list[Any] = []
+    outcome: tuple[LoadStats, list[Any]] | None = None
 
     def operation(conn: Any) -> LoadStats:
-        stats = LoadStats()
-        versions = load_mod._fetch_student_versions(conn)
-        for student in students:
-            if student.ma_sv not in versions:
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        load_mod._STUDENT_INSERT_SQL,
-                        load_mod._student_insert_row(student, batch_id),
-                    )
-                versions[student.ma_sv] = student.source_updated_at
-                stats.inserted += 1
-                continue
-
-            existing = versions[student.ma_sv]
-            if load_mod._is_stale(student.source_updated_at, existing):
-                stats.skipped += 1
-                stale.append(
-                    load_mod._stale_reject(
-                        source="CSV",
-                        raw=student.model_dump(mode="json"),
-                        incoming=student.source_updated_at,
-                        existing=existing,
-                    )
-                )
-                continue
-
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    load_mod._STUDENT_UPDATE_SQL,
-                    load_mod._student_update_row(student, batch_id),
-                )
-            versions[student.ma_sv] = student.source_updated_at
-            stats.updated += 1
-        return stats
+        nonlocal outcome
+        outcome = load_mod._apply_students_sequential(conn, students, batch_id)
+        return outcome[0]
 
     stats = load_mod._in_own_transaction(
         operation, settings, connection, "load students", batch_id
     )
-    load_mod._write_stale_rejects(stale, batch_id, settings)
+    assert outcome is not None
+    load_mod._write_stale_rejects(outcome[1], batch_id, settings)
     return stats
 
 
@@ -122,14 +92,18 @@ def _reference_load_payments(
     def operation(conn: Any) -> LoadStats:
         stats = LoadStats()
         versions = load_mod._fetch_payment_versions(conn)
-        student_keys = load_mod._fetch_student_keys(conn)
+        student_history = load_mod._fetch_student_history(conn)
         for payment in payments:
-            student_sk = student_keys.get(payment.ma_sv)
-            if student_sk is None:
+            student_versions = student_history.get(payment.ma_sv)
+            if not student_versions:
                 raise LoadError(
                     f"Missing student_sk for {payment.ma_sv} "
                     f"(payment {payment.ma_giao_dich})"
                 )
+            student_sk = load_mod._resolve_student_sk(
+                student_versions,
+                payment.ngay_thanh_toan,
+            )
 
             if payment.ma_giao_dich not in versions:
                 with conn.cursor() as cursor:
@@ -188,6 +162,7 @@ def _preload_warehouse(settings: Settings) -> None:
                     None,
                     None,
                     _OLD_TIMESTAMP if index % 4 == 1 else _NEW_TIMESTAMP,
+                    _OLD_TIMESTAMP if index % 4 == 1 else _NEW_TIMESTAMP,
                     "preload",
                 )
                 for index in range(1, STUDENT_COUNT + 1)
@@ -196,8 +171,8 @@ def _preload_warehouse(settings: Settings) -> None:
             cursor.executemany(
                 "INSERT INTO dim_sinh_vien "
                 "(ma_sv, ho_ten, ngay_sinh, email, lop, khoa, "
-                " source_updated_at, etl_batch_id) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                " source_updated_at, valid_from, etl_batch_id) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 student_rows,
             )
             cursor.execute(
@@ -233,7 +208,8 @@ def _snapshot(settings: Settings) -> dict[str, Any]:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT student_sk, ma_sv, ho_ten, ngay_sinh, email, lop, khoa, "
-                "source_updated_at FROM dim_sinh_vien ORDER BY student_sk"
+                "source_updated_at, valid_from, valid_to, is_current, version "
+                "FROM dim_sinh_vien ORDER BY student_sk"
             )
             dim = cursor.fetchall()
             cursor.execute(

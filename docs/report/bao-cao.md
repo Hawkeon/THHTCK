@@ -1,33 +1,19 @@
 <div class="cover">
 
-**TRƯỜNG [TÊN TRƯỜNG]**
-**KHOA [TÊN KHOA]**
+**HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG**
+**VIỆN KHOA HỌC KỸ THUẬT BƯU ĐIỆN**
 
-&nbsp;
-
-&nbsp;
-
-**BÁO CÁO MÔN HỌC**
+**BÁO CÁO CUỐI KỲ**
 
 # XÂY DỰNG QUY TRÌNH ETL ĐỂ ĐỒNG BỘ VÀ CHUẨN HÓA DỮ LIỆU
 
-**Chủ đề 02 - Hệ thống tích hợp dữ liệu sinh viên và thanh toán học phí**
-
-&nbsp;
-
-&nbsp;
-
-**Môn học:** [TÊN MÔN HỌC]
-**Giảng viên hướng dẫn:** [HỌ GIÁO VIÊN HƯỚNG DẪN]
-**Sinh viên thực hiện:** [HỌ TÊN SINH VIÊN]
-**Mã số sinh viên:** [MSSV]
-**Lớp:** [LỚP]
-
-&nbsp;
-
-&nbsp;
-
-**TP. HỒ CHÍ MINH, ngày [NGÀY] tháng [THÁNG] năm [NĂM]**
+**Môn học:** Nhập môn tích hợp hệ thống
+**Lớp:** RIPT1305-20261-02
+**Giảng viên hướng dẫn:** Nguyễn Huy Trung
+**Sinh viên 1:** Nguyễn Tùng Dương, B24DCCC088
+**Sinh viên 2:** Phạm Tiến Đạt, B24DCCC058
+**Sinh viên 3:** Phan Hải Đức, B24DCCC072
+**Địa điểm và ngày:** Hà Nội, ngày 03 tháng 12 năm 2026
 
 </div>
 
@@ -35,27 +21,20 @@
 
 <div class="cover">
 
-**TRƯỜNG [TÊN TRƯỜNG]**
-**KHOA [TÊN KHOA]**
+**HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG**
+**VIỆN KHOA HỌC KỸ THUẬT BƯU ĐIỆN**
 
-&nbsp;
-
-**BÁO CÁO MÔN HỌC**
+**BÁO CÁO CUỐI KỲ**
 
 ## XÂY DỰNG QUY TRÌNH ETL ĐỂ ĐỒNG BỘ VÀ CHUẨN HÓA DỮ LIỆU
 
-**Chủ đề 02 - Hệ thống tích hợp dữ liệu sinh viên và thanh toán học phí**
-
-&nbsp;
-
-**Sinh viên thực hiện:** [HỌ TÊN SINH VIÊN]
-**Mã số sinh viên:** [MSSV]
-**Lớp:** [LỚP]
-**Giảng viên hướng dẫn:** [HỌ GIÁO VIÊN HƯỚNG DẪN]
-
-&nbsp;
-
-**TP. HỒ CHÍ MINH, ngày [NGÀY] tháng [THÁNG] năm [NĂM]**
+**Môn học:** Nhập môn tích hợp hệ thống
+**Lớp:** RIPT1305-20261-02
+**Giảng viên hướng dẫn:** Nguyễn Huy Trung
+**Sinh viên 1:** Nguyễn Tùng Dương, B24DCCC088
+**Sinh viên 2:** Phạm Tiến Đạt, B24DCCC058
+**Sinh viên 3:** Phan Hải Đức, B24DCCC072
+**Địa điểm và ngày:** Hà Nội, ngày 03 tháng 12 năm 2026
 
 </div>
 
@@ -71,7 +50,7 @@ Bảy chương đi từ tổng quan, cơ sở lý thuyết, phân tích và thi�
 
 # LỜI CẢM ƠN
 
-Em xin cảm ơn [HỌ GIÁO VIÊN HƯỚNG DẪN] đã hướng dẫn và góp ý trong quá trình thực hiện, nhất là về cách xử lý tính lặp lại và kiểm chứng dữ liệu sau nạp. Những trao đổi, kiểm tra chéo kết quả với các bạn lớp [LỚP] cũng giúp em hoàn thiện bài làm. Em cảm ơn quý thầy cô Khoa [TÊN KHOA] đã tạo điều kiện về tài liệu và môi trường thực hành. Với thời gian và kinh nghiệm còn hạn chế, báo cáo có thể còn thiếu sót; em mong nhận được nhận xét của thầy cô để tiếp tục sửa chữa.
+Em xin cảm ơn Nguyễn Huy Trung đã hướng dẫn và góp ý trong quá trình thực hiện, nhất là về cách xử lý tính lặp lại và kiểm chứng dữ liệu sau nạp. Những trao đổi, kiểm tra chéo kết quả với các bạn lớp RIPT1305-20261-02 cũng giúp em hoàn thiện bài làm. Em cảm ơn quý thầy cô Viện Khoa học Kỹ thuật Bưu điện đã tạo điều kiện về tài liệu và môi trường thực hành. Với thời gian và kinh nghiệm còn hạn chế, báo cáo có thể còn thiếu sót; em mong nhận được nhận xét của thầy cô để tiếp tục sửa chữa.
 
 # PHÂN CÔNG CÔNG VIỆC
 
@@ -79,11 +58,11 @@ Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do
 
 | STT | Họ và tên | MSSV | Vai trò | Phần việc chính | Sản phẩm bàn giao | Tỷ lệ |
 |---|---|---|---|---|---|---|
-| 1 | Phạm Tiến Đạt | [MSSV] | Nhóm trưởng: Trích xuất nguồn (A) | Điều phối chung; hợp đồng dữ liệu (`etl/models.py`, `docs/contracts.md`); trích xuất CSV/MySQL; landing; mã hoá; ổn định nạp lại | `etl/extract.py`, `etl/csv_utils.py`, `docs/contracts.md`, lịch sử merge | 30% |
-| 2 | Phan Hải Đức | [MSSV] | Biến đổi và chất lượng dữ liệu (B) | Chuẩn hoá; quy tắc kiểm tra; đối chiếu DQ; phân loại reject `etl_reject`; scorecard; kiểm thử biến đổi | `etl/transform.py`, `etl/rules.py`, `etl/dq.py`, `tests/test_transform.py`, `tests/test_dq.py` | 35% |
-| 3 | Nguyễn Tùng Dương | [MSSV] | Nạp và điều phối (C) | Nạp SCD Type 2; điều phối pipeline; batch audit; verify; doctor; khoá và thử lại; lưu trữ vòng đời; kịch bản nghiệm thu | `etl/load.py`, `etl/pipeline.py`, `etl/verify.py`, `etl/doctor.py`, `scripts/acceptance.py` | 35% |
+| 1 | Phạm Tiến Đạt | B24DCCC058 | Nhóm trưởng: Trích xuất nguồn (A) | Điều phối chung; hợp đồng dữ liệu (`etl/models.py`, `docs/contracts.md`); trích xuất CSV/MySQL; landing; mã hoá; ổn định nạp lại | `etl/extract.py`, `etl/csv_utils.py`, `docs/contracts.md`, lịch sử merge | 30% |
+| 2 | Phan Hải Đức | B24DCCC072 | Biến đổi và chất lượng dữ liệu (B) | Chuẩn hoá; quy tắc kiểm tra; đối chiếu DQ; phân loại reject `etl_reject`; scorecard; kiểm thử biến đổi | `etl/transform.py`, `etl/rules.py`, `etl/dq.py`, `tests/test_transform.py`, `tests/test_dq.py` | 35% |
+| 3 | Nguyễn Tùng Dương | B24DCCC088 | Nạp và điều phối (C) | Nạp SCD Type 2; điều phối pipeline; batch audit; verify; doctor; khoá và thử lại; lưu trữ vòng đời; kịch bản nghiệm thu | `etl/load.py`, `etl/pipeline.py`, `etl/verify.py`, `etl/doctor.py`, `scripts/acceptance.py` | 35% |
 
-*Ghi chú: MSSV và lớp sẽ được điền sau.*
+*Ghi chú: Lớp học phần RIPT1305-20261-02.*
 
 [[PAGEBREAK]]
 

@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import re
+from copy import deepcopy
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 from docx import Document
@@ -551,6 +553,8 @@ class ReportWriter:
     # -- low level -----------------------------------------------------
     def _new_section(self, fmt=None, start=None, page_numbers=False):
         section = self.doc.add_section(WD_SECTION.NEW_PAGE)
+        section.page_width = Cm(21)
+        section.page_height = Cm(29.7)
         section.top_margin = Cm(3)
         section.bottom_margin = Cm(3)
         section.left_margin = Cm(3)
@@ -610,7 +614,65 @@ class ReportWriter:
         return paragraph
 
     # -- block writers -------------------------------------------------
+    def _write_template_cover(self, text, first, template_path):
+        """Fill a cover-only DOCX while preserving its native drawing layout."""
+        template = Document(template_path)
+        fields = dict(re.findall(r"^\*\*(.+?):\*\*\s*(.+)$", text, re.MULTILINE))
+        title = re.search(r"^#{1,3}\s+(.+)$", text, re.MULTILINE)
+        if title is None:
+            raise ValueError("Cover requires a project title heading")
+        values = {
+            "TOPIC": title.group(1),
+            "COURSE": fields["Môn học"].upper(),
+            "CLASS": fields["Lớp"],
+            "LECTURER": fields["Giảng viên hướng dẫn"],
+            "DATE": fields["Địa điểm và ngày"],
+        }
+        for number in range(1, 4):
+            name, student_id = fields[f"Sinh viên {number}"].rsplit(", ", 1)
+            values[f"STUDENT_{number}"] = name
+            values[f"ID_{number}"] = student_id
+
+        if first:
+            section, reference = self.doc.sections[0], template.sections[0]
+            for attribute in ("page_width", "page_height", "top_margin",
+                              "bottom_margin", "left_margin", "right_margin"):
+                setattr(section, attribute, getattr(reference, attribute))
+            self.doc.core_properties.author = "; ".join(
+                values[f"STUDENT_{number}"] for number in range(1, 4)
+            )
+
+        self.pending_break = False
+        drawing_id = self.doc.part.next_id
+        elements = list(template._element.body)[:-1]  # Exclude its section properties.
+        for index, element in enumerate(elements):
+            clone = deepcopy(element)
+            for node in clone.xpath(".//w:t"):
+                node.text = re.sub(
+                    r"\{\{([A-Z_0-9]+)\}\}",
+                    lambda match: values[match.group(1)],
+                    node.text or "",
+                )
+            for blip in clone.xpath(".//a:blip"):
+                relation = blip.get(qn("r:embed"))
+                if relation:
+                    part = template.part.related_parts[relation]
+                    new_relation, _ = self.doc.part.get_or_add_image(BytesIO(part.blob))
+                    blip.set(qn("r:embed"), new_relation)
+            for drawing in clone.xpath(".//wp:docPr"):
+                drawing.set("id", str(drawing_id))
+                drawing_id += 1
+            if index == 0 and not first:
+                before = OxmlElement("w:pageBreakBefore")
+                clone.get_or_add_pPr().append(before)
+            self.doc._element.body.insert(len(self.doc._element.body) - 1, clone)
+        self.just_broke = False
+
     def write_cover(self, text, first):
+        template = self.source.parent / "templates" / "cover.docx"
+        if template.exists():
+            self._write_template_cover(text, first, template)
+            return
         if first:
             for _ in range(3):
                 self.doc.add_paragraph()

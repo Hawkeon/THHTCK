@@ -730,9 +730,13 @@ class ReportWriter:
 
         paragraph = self.doc.add_heading(level=level)
         paragraph.paragraph_format.first_line_indent = Cm(0)
-        run = paragraph.add_run(text)
+        if level == 1 and text == "PHÂN CÔNG CÔNG VIỆC":
+            paragraph.paragraph_format.page_break_before = True
         size = Pt(16) if level == 1 else Pt(14)
-        set_run_font(run, size=size, bold=True, italic=(level == 3))
+        add_inline(paragraph, text, size=size, base_bold=True)
+        if level == 3:
+            for run in paragraph.runs:
+                run.italic = True
         self.just_broke = False
 
     def write_paragraph(self, text, align=WD_ALIGN_PARAGRAPH.JUSTIFY):
@@ -785,6 +789,8 @@ class ReportWriter:
         set_cell_margins(table)
         size = Pt(12) if columns <= 4 else Pt(11) if columns <= 6 else Pt(10)
         for r_idx, row in enumerate(rows):
+            row_properties = table.rows[r_idx]._tr.get_or_add_trPr()
+            row_properties.append(OxmlElement("w:cantSplit"))
             for c_idx in range(columns):
                 cell = table.cell(r_idx, c_idx)
                 cell.text = ""
@@ -793,6 +799,7 @@ class ReportWriter:
                 paragraph.paragraph_format.line_spacing = 1.15
                 paragraph.paragraph_format.space_before = Pt(1)
                 paragraph.paragraph_format.space_after = Pt(1)
+                paragraph.paragraph_format.keep_with_next = r_idx == 0
                 paragraph.alignment = (
                     WD_ALIGN_PARAGRAPH.CENTER if r_idx == 0
                     else WD_ALIGN_PARAGRAPH.LEFT

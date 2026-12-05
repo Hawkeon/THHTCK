@@ -19,27 +19,6 @@
 
 [[PAGEBREAK]]
 
-<div class="cover">
-
-**HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG**
-**VIỆN KHOA HỌC KỸ THUẬT BƯU ĐIỆN**
-
-**BÁO CÁO CUỐI KỲ**
-
-## XÂY DỰNG QUY TRÌNH ETL ĐỂ ĐỒNG BỘ VÀ CHUẨN HÓA DỮ LIỆU
-
-**Môn học:** Nhập môn tích hợp hệ thống
-**Lớp:** RIPT1305-20261-02
-**Giảng viên hướng dẫn:** Nguyễn Huy Trung
-**Sinh viên 1:** Nguyễn Tùng Dương, B24DCCC088
-**Sinh viên 2:** Phạm Tiến Đạt, B24DCCC058
-**Sinh viên 3:** Phan Hải Đức, B24DCCC072
-**Địa điểm và ngày:** Hà Nội, ngày 03 tháng 12 năm 2026
-
-</div>
-
-[[PAGEBREAK]]
-
 # LỜI NÓI ĐẦU
 
 Khi cần xác định tỷ lệ sinh viên hoàn tất học phí theo học kỳ, dữ liệu từ phần mềm quản lý sinh viên và hệ thống thanh toán có thể không khớp hoặc không ghép được. Vấn đề này xuất phát từ việc dữ liệu đại học thường nằm trong nhiều hệ thống được xây dựng ở các thời điểm khác nhau, kể cả thư viện và các công cụ hành chính. Mỗi hệ thống phục vụ phạm vi riêng; nhu cầu tổng hợp lại đòi hỏi quy tắc tích hợp chung. ETL (Extract - Transform - Load) là cách tiếp cận được nhóm sử dụng để xử lý yêu cầu đó.

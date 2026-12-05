@@ -21,6 +21,7 @@ Transaction ownership:
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -44,8 +45,10 @@ _BATCH_SIZE = 1000
 
 _REJECT_INSERT_SQL = """
     INSERT INTO etl_reject
-        (batch_id, source, row_no, raw_record, rule_code, reason, disposition)
-    VALUES (%s, %s, %s, %s, %s, %s, %s)
+        (batch_id, source, row_no, raw_record, rule_code, reason, disposition,
+         dedup_key)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+    ON DUPLICATE KEY UPDATE dedup_key = dedup_key
 """
 
 _STUDENT_INSERT_SQL = """
@@ -156,6 +159,26 @@ def _stale_reject(
     )
 
 
+def _reject_dedup_key(reject: RejectRecord) -> str | None:
+    """Stable per-batch identity for a load-time stale reject.
+
+    The pipeline may retry the whole dim/fact unit after a transient error.
+    The load runs again and regenerates the same stale rejects, so each one
+    needs an identity that survives the retry. Transform rejects keep ``NULL``
+    (MySQL unique indexes allow repeated NULLs).
+    """
+    if reject.rule_code != "STALE_RECORD":
+        return None
+    canonical = json.dumps(
+        {"source": reject.source, "raw": reject.raw},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def _load_rejects_impl(
     connection: Any,
     rejects: list[RejectRecord],
@@ -170,6 +193,7 @@ def _load_rejects_impl(
             reject.rule_code,
             reject.reason[:255],
             reject.disposition,
+            _reject_dedup_key(reject),
         )
         for reject in rejects
     ]

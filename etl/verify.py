@@ -9,22 +9,26 @@ Checks:
 
 1. ``orphan_facts``: no fact row in the whole table points at a missing
    ``dim_sinh_vien.student_sk`` (the real FK relationship).
-2. ``fact_count_reconciliation``: the batch's fact rows match the number of
-   payments the batch accepted, read from ``counts.json`` in the batch's
-   artifact directory.
+2. ``fact_count_reconciliation``: every payment the batch accepted still
+   resolves to a fact row. A row re-owned by a newer batch (its
+   ``etl_batch_id`` moved) is attributable but outside this batch's writable
+   scope; a key with no fact row at all is a deletion and fails.
 3. ``duplicate_business_keys``: ``fact_thanh_toan.ma_giao_dich`` is unique
    and ``dim_sinh_vien`` has exactly one open version per ``ma_sv`` (closed
    history rows are expected under SCD2, so only ``is_current = 1`` rows are
    grouped).
-4. ``batch_checksum``: a deterministic SHA-256 over the batch's loaded keys
-   and amounts matches the baseline recorded at load time, so replaying the
-   same batch yields the same value and a tampered amount is detected.
+4. ``batch_checksum``: a deterministic SHA-256 over the canonical payments
+   the batch accepted matches the still-owned fact rows. The baseline is the
+   pre-load canonical payment list, never a re-read of ``fact_thanh_toan``,
+   so a tampered amount is detected and replaying the same input yields the
+   same digest. Rows re-owned by a newer batch are excluded from both sides.
 5. ``dim_coverage``: every student referenced by the batch's facts resolves to
    a ``dim_sinh_vien`` row (batch-scoped companion to check 1).
 
 The checksum baseline is written by the pipeline (``write_checksum_baseline``)
-into ``artifacts/run_<batch_id>/verify_baseline.json``. ``verify`` never writes
-it; a missing baseline makes check 4 fail rather than silently pass.
+into ``artifacts/run_<batch_id>/verify_baseline.json`` before the load, from
+the pre-load canonical valid payments. ``verify`` never writes it; a missing
+baseline makes check 4 fail rather than silently pass.
 """
 
 from __future__ import annotations
@@ -103,14 +107,30 @@ _BATCH_CHECKSUM_ROWS_SQL = """
     ORDER BY f.ma_giao_dich, f.payment_sk
 """
 
+_CURRENT_CHECKSUM_ROWS_SQL = """
+    SELECT f.ma_giao_dich AS ma_giao_dich,
+           d.ma_sv AS ma_sv,
+           f.so_tien AS so_tien,
+           f.etl_batch_id AS etl_batch_id
+    FROM fact_thanh_toan f
+    LEFT JOIN dim_sinh_vien d ON d.student_sk = f.student_sk
+    WHERE f.ma_giao_dich IN ({placeholders})
+    ORDER BY f.ma_giao_dich, f.payment_sk
+"""
+
 _BATCH_EXISTS_SQL = "SELECT batch_id FROM etl_batch WHERE batch_id = %s"
 
+# A failed chaos run must never be picked as "the latest batch"; only a
+# completed SUCCESS batch is a valid verification target.
 _LATEST_BATCH_SQL = """
     SELECT batch_id
     FROM etl_batch
+    WHERE status = 'SUCCESS'
     ORDER BY started_at DESC, batch_id DESC
     LIMIT 1
 """
+
+_KEY_CHUNK = 1000
 
 
 @dataclass(frozen=True)
@@ -227,25 +247,84 @@ def baseline_path(batch_id: str, artifacts_dir: Path) -> Path:
     return artifacts_dir / f"run_{batch_id}" / BASELINE_FILENAME
 
 
-def write_checksum_baseline(
-    batch_id: str,
-    artifacts_dir: Path,
-    settings: Settings | None = None,
-) -> Path:
-    """Record the checksum a later ``verify`` run must reproduce.
+def _canonical_baseline_rows(payments: list[Any]) -> list[dict[str, Any]]:
+    """Canonical key/student/amount rows from the pre-load valid payments.
 
-    Called by the pipeline after the load commits. This is the only writer of
-    the baseline; ``verify`` itself never writes.
+    Later duplicates of a business key are collapsed the same way the load
+    applies them (the last occurrence wins).
     """
-    result = compute_batch_checksum(batch_id, settings)
-    path = baseline_path(batch_id, artifacts_dir)
+    by_key: dict[str, dict[str, Any]] = {}
+    for payment in payments:
+        by_key[str(payment.ma_giao_dich)] = {
+            "ma_giao_dich": str(payment.ma_giao_dich),
+            "ma_sv": str(payment.ma_sv),
+            "so_tien": int(payment.so_tien),
+        }
+    return [by_key[key] for key in sorted(by_key)]
+
+
+def _write_baseline(
+    path: Path,
+    batch_id: str,
+    rows: list[dict[str, Any]],
+    row_count: int,
+    checksum: str,
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"batch_id": batch_id, **result.to_dict()}
+    payload = {
+        "batch_id": batch_id,
+        "algorithm": CHECKSUM_ALGORITHM,
+        "row_count": row_count,
+        "checksum": checksum,
+        "rows": rows,
+    }
     path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     return path
+
+
+def write_checksum_baseline(
+    batch_id: str,
+    artifacts_dir: Path,
+    settings: Settings | None = None,
+    payments: list[Any] | None = None,
+) -> Path:
+    """Record the canonical payment set a later ``verify`` run must reproduce.
+
+    The pipeline passes the pre-load canonical ``valid_payments`` so the
+    baseline describes the batch's accepted input, not a second read of
+    ``fact_thanh_toan`` (which would compare the loaded table with itself).
+    Without ``payments`` the historical behaviour is kept: derive the rows
+    from the batch's currently owned fact rows. This remains the only writer
+    of the baseline; ``verify`` itself never writes.
+    """
+    path = baseline_path(batch_id, artifacts_dir)
+    if payments is not None:
+        rows = _canonical_baseline_rows(payments)
+        return _write_baseline(
+            path, batch_id, rows, len(rows), _checksum_rows(rows)
+        )
+
+    result = compute_batch_checksum(batch_id, settings)
+    resolved = settings or get_settings()
+    with target_connection(resolved) as connection:
+        rows = _fetch_all(connection, _BATCH_CHECKSUM_ROWS_SQL, (batch_id,))
+    return _write_baseline(
+        path,
+        batch_id,
+        [
+            {
+                "ma_giao_dich": str(row.get("ma_giao_dich") or ""),
+                "ma_sv": str(row.get("ma_sv") or ""),
+                "so_tien": row.get("so_tien"),
+            }
+            for row in rows
+        ],
+        result.row_count,
+        result.checksum,
+    )
 
 
 def _read_baseline(batch_id: str, artifacts_dir: Path) -> dict[str, Any] | None:
@@ -275,6 +354,80 @@ def _as_int(value: Any, default: int = 0) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def _baseline_rows(baseline: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Return the baseline's canonical rows, or None for a legacy baseline."""
+    rows = baseline.get("rows")
+    if not isinstance(rows, list):
+        return None
+    normalized: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict) or "ma_giao_dich" not in row:
+            return None
+        normalized.append(
+            {
+                "ma_giao_dich": str(row.get("ma_giao_dich") or ""),
+                "ma_sv": str(row.get("ma_sv") or ""),
+                "so_tien": row.get("so_tien"),
+            }
+        )
+    return sorted(normalized, key=lambda row: row["ma_giao_dich"])
+
+
+def _fetch_current_rows(
+    connection: Any, keys: list[str]
+) -> list[dict[str, Any]]:
+    """Read current fact rows for the baseline keys, in bounded chunks."""
+    rows: list[dict[str, Any]] = []
+    for start in range(0, len(keys), _KEY_CHUNK):
+        chunk = keys[start : start + _KEY_CHUNK]
+        placeholders = ", ".join(["%s"] * len(chunk))
+        rows.extend(
+            _fetch_all(
+                connection,
+                _CURRENT_CHECKSUM_ROWS_SQL.format(placeholders=placeholders),
+                tuple(chunk),
+            )
+        )
+    return rows
+
+
+def _baseline_scope(
+    connection: Any,
+    batch_id: str,
+    baseline_rows: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Split baseline keys into still-owned, re-owned and deleted.
+
+    A fact row whose ``etl_batch_id`` moved to a newer batch is outside what
+    this batch can still prove: that newer batch owns the current values. The
+    older batch's verifiable scope is therefore its still-owned rows. A
+    baseline key with no fact row at all is a deletion and stays a failure.
+    """
+    keys = [row["ma_giao_dich"] for row in baseline_rows]
+    current = _fetch_current_rows(connection, keys)
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    for row in current:
+        by_key.setdefault(str(row.get("ma_giao_dich") or ""), []).append(row)
+
+    owned: list[dict[str, Any]] = []
+    reowned: list[str] = []
+    missing: list[str] = []
+    for key in keys:
+        matches = by_key.get(key, [])
+        batch_rows = [
+            row
+            for row in matches
+            if str(row.get("etl_batch_id") or "") == batch_id
+        ]
+        if batch_rows:
+            owned.extend(batch_rows)
+        elif matches:
+            reowned.append(key)
+        else:
+            missing.append(key)
+    return owned, reowned, missing
 
 
 def _check_orphan_facts(connection: Any) -> CheckResult:
@@ -327,6 +480,31 @@ def _check_fact_count(
             "section"
         )
 
+    baseline = _read_baseline(batch_id, artifacts_dir)
+    baseline_rows = _baseline_rows(baseline) if baseline is not None else None
+    if baseline_rows is not None:
+        owned, reowned, missing = _baseline_scope(
+            connection, batch_id, baseline_rows
+        )
+        attributable = len(owned) + len(reowned)
+        passed = (
+            not missing
+            and attributable == len(baseline_rows)
+            and actual == len(owned)
+            and len(baseline_rows) >= expected
+        )
+        return CheckResult(
+            name=CHECK_FACT_COUNT,
+            passed=passed,
+            expected=len(baseline_rows),
+            actual=attributable,
+            detail=(
+                "every accepted canonical payment must resolve to a fact row; "
+                f"owned={len(owned)}, re-owned by another batch={len(reowned)}, "
+                f"missing={len(missing)}, load wrote={expected}"
+            ),
+        )
+
     passed = actual == expected and expected >= 0
     return CheckResult(
         name=CHECK_FACT_COUNT,
@@ -362,10 +540,10 @@ def _check_checksum(
     batch_id: str,
     artifacts_dir: Path,
 ) -> tuple[CheckResult, str | None]:
-    rows = _fetch_all(connection, _BATCH_CHECKSUM_ROWS_SQL, (batch_id,))
-    actual = _checksum_rows(rows)
     baseline = _read_baseline(batch_id, artifacts_dir)
     if baseline is None:
+        rows = _fetch_all(connection, _BATCH_CHECKSUM_ROWS_SQL, (batch_id,))
+        actual = _checksum_rows(rows)
         return (
             CheckResult(
                 name=CHECK_CHECKSUM,
@@ -380,13 +558,57 @@ def _check_checksum(
             actual,
         )
 
+    canonical_rows = _baseline_rows(baseline)
+    if canonical_rows is not None:
+        # Compare the batch's still-owned rows against the exact same keys in
+        # the pre-load baseline. Keys re-owned by a newer batch are outside
+        # this batch's verifiable scope; keys with no fact row at all are
+        # deletions and fail. A tampered amount on a still-owned row changes
+        # the digest.
+        owned, reowned, missing = _baseline_scope(
+            connection, batch_id, canonical_rows
+        )
+        owned_keys = {str(row.get("ma_giao_dich") or "") for row in owned}
+        expected_rows = [
+            row
+            for row in canonical_rows
+            if row["ma_giao_dich"] in owned_keys
+        ]
+        expected = _checksum_rows(expected_rows)
+        actual = _checksum_rows(owned)
+        baseline_count = _as_int(baseline.get("row_count"), default=-1)
+        passed = (
+            not missing
+            and len(owned) == len(expected_rows)
+            and actual == expected
+            and baseline_count == len(canonical_rows)
+        )
+        detail = (
+            f"{CHECKSUM_ALGORITHM} over {len(owned)} still-owned fact row(s), "
+            f"ordered by ma_giao_dich; baseline keys={len(canonical_rows)}, "
+            f"re-owned={len(reowned)}, missing={len(missing)}"
+        )
+        return (
+            CheckResult(
+                name=CHECK_CHECKSUM,
+                passed=passed,
+                expected=expected,
+                actual=actual,
+                detail=detail,
+            ),
+            actual,
+        )
+
+    # Legacy baseline without canonical rows: reproduce the historical
+    # table-against-itself comparison for batches written before this format.
+    rows = _fetch_all(connection, _BATCH_CHECKSUM_ROWS_SQL, (batch_id,))
+    actual = _checksum_rows(rows)
     expected = str(baseline.get("checksum") or "")
-    baseline_rows = _as_int(baseline.get("row_count"), default=-1)
-    passed = actual == expected and baseline_rows == len(rows)
+    baseline_count = _as_int(baseline.get("row_count"), default=-1)
+    passed = actual == expected and baseline_count == len(rows)
     detail = (
         f"{CHECKSUM_ALGORITHM} over {len(rows)} loaded fact row(s), ordered by "
-        "ma_giao_dich; baseline row_count="
-        f"{baseline_rows}"
+        f"ma_giao_dich; baseline row_count={baseline_count}"
     )
     return (
         CheckResult(
@@ -445,7 +667,14 @@ def verify_batch(
 ) -> VerificationReport:
     """Run every read-only integrity check for one batch.
 
-    ``batch_id=None`` verifies the most recent batch in ``etl_batch``.
+    ``batch_id=None`` verifies the most recent SUCCESS batch in ``etl_batch``
+    (FAILED/RUNNING rows are never selected).
+
+    Batch-scoped checks use "what this batch can still prove": a fact row whose
+    ``etl_batch_id`` was taken over by a newer batch is excluded from both the
+    checksum and the count of rows this batch still owns, but the baseline key
+    must still exist in the table. Deleted keys and tampered amounts in
+    still-owned rows fail.
     """
     resolved = settings or get_settings()
     artifacts_dir = resolved.paths.artifacts_dir

@@ -2,7 +2,9 @@
 
 Each test creates throwaway batches and staging rows, and removes them again.
 Run directories live under ``tmp_path`` so the real ``artifacts/`` tree is
-never touched.
+never touched. The suite-wide ``preserve_database`` fixture snapshots and
+restores all seven warehouse tables around every test, so no schema-name
+suffix is required beyond the operator's ``ETL_TEST_ISOLATED=1`` opt-in.
 """
 
 from __future__ import annotations
@@ -116,9 +118,9 @@ class RetentionEnv:
             with connection.cursor() as cursor:
                 cursor.execute(
                     "INSERT INTO dim_sinh_vien "
-                    "(ma_sv, ho_ten, ngay_sinh, etl_batch_id) "
-                    "VALUES (%s, 'Retention Test', '2004-01-01', %s)",
-                    (ma_sv, batch_id),
+                    "(ma_sv, ho_ten, ngay_sinh, valid_from, etl_batch_id) "
+                    "VALUES (%s, 'Retention Test', '2004-01-01', %s, %s)",
+                    (ma_sv, _BASE_TIME, batch_id),
                 )
                 cursor.execute(
                     "SELECT student_sk FROM dim_sinh_vien WHERE ma_sv = %s",
@@ -193,25 +195,9 @@ class RetentionEnv:
             connection.commit()
 
 
-def _require_isolated_schema(settings: Settings) -> None:
-    """Never let these tests prune a shared warehouse.
-
-    Retention is destructive by design, so it only runs against the dedicated
-    ``*_retention`` schemas configured through the workspace environment.
-    """
-    target = settings.db.target_db
-    source = settings.db.source_db
-    if not (target.endswith("_retention") and source.endswith("_retention")):
-        pytest.skip(
-            "retention tests need isolated *_retention schemas "
-            f"(got target={target!r}, source={source!r}); set TARGET_DB / "
-            "SOURCE_DB for this workspace"
-        )
-
-
 @pytest.fixture
 def retention_env(settings: Settings, database: None, tmp_path: Path):
-    _require_isolated_schema(settings)
+    """Isolation comes from ``ETL_TEST_ISOLATED=1`` + per-test restoration."""
     env = RetentionEnv(settings, tmp_path)
     yield env
     env.purge()
@@ -397,6 +383,36 @@ def test_config_key_supplies_the_default_keep(
 
     assert report.keep == 2
     assert len(report.kept_batch_ids) == 2
+
+
+def test_microsecond_started_at_outranks_random_uuid_tie(
+    retention_env: RetentionEnv,
+) -> None:
+    """Two batches in the same wall-clock second must order by real time.
+
+    ``etl_batch.started_at`` is DATETIME(6); before that precision the rows
+    truncated to the same second and ``batch_id DESC`` (a random UUID) decided
+    which batch was "newest". The ids below make the UUID tie-breaker pick the
+    older batch, so this fails without microsecond precision.
+    """
+    later = "00000000-0000-4000-8000-000000000001"
+    earlier = "00000000-0000-4000-8000-000000000002"
+    retention_env.add_batch(
+        "SUCCESS",
+        datetime(2099, 1, 1, 8, 0, 0, 400000),
+        batch_id=later,
+    )
+    retention_env.add_batch(
+        "SUCCESS",
+        datetime(2099, 1, 1, 8, 0, 0, 100000),
+        batch_id=earlier,
+    )
+    retention_env.add_staging(earlier, "stg_sinh_vien", 1)
+
+    report = build_plan(keep=1, settings=retention_env.settings)
+
+    assert report.kept_batch_ids == (later,)
+    assert report.pruned_batch_ids == (earlier,)
 
 
 def test_negative_keep_is_rejected(retention_env: RetentionEnv) -> None:

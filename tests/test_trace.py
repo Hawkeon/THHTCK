@@ -206,14 +206,25 @@ def dated_student_hits(settings: Settings, cleanup, make_batch):
     """Create real batches with controlled ``started_at`` and one staging hit."""
     created: list[str] = []
 
-    def _add(started_at: datetime, ma_sv: str) -> str:
-        batch_id = make_batch()
+    def _add(
+        started_at: datetime, ma_sv: str, batch_id: str | None = None
+    ) -> str:
+        created_id = make_batch()
         raw_line = (
             f"{ma_sv},Test Student,15/03/2004,t@example.edu.vn,"
             "CNTT,CNTT,2025-01-10 08:00:00"
         )
         with target_connection(settings, autocommit=True) as connection:
             with connection.cursor() as cursor:
+                if batch_id is not None:
+                    # Deterministic id so the test can force the UUID tie-break
+                    # a same-second timestamp would otherwise fall back to.
+                    cursor.execute(
+                        "UPDATE etl_batch SET batch_id = %s WHERE batch_id = %s",
+                        (batch_id, created_id),
+                    )
+                else:
+                    batch_id = created_id
                 cursor.execute(
                     "UPDATE etl_batch SET started_at = %s WHERE batch_id = %s",
                     (started_at, batch_id),
@@ -293,6 +304,22 @@ def test_trace_last_one_and_zero(
 
     payload = json.loads(render_trace_json(full))
     assert set(payload) == TOP_LEVEL_KEYS
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("database")
+def test_trace_last_uses_microsecond_started_at(
+    settings: Settings, dated_student_hits
+) -> None:
+    """Same-second batches order by DATETIME(6), not by the random UUID."""
+    later = "00000000-0000-4000-8000-000000000001"
+    earlier = "00000000-0000-4000-8000-000000000002"
+    dated_student_hits(datetime(2099, 1, 1, 8, 0, 0, 400000), "SV780", later)
+    dated_student_hits(datetime(2099, 1, 1, 8, 0, 0, 100000), "SV780", earlier)
+
+    newest = trace_student("SV780", settings, last=1)
+
+    assert [hit["batch_id"] for hit in newest["staging"]] == [later]
 
 
 @pytest.mark.integration

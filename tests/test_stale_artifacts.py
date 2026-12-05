@@ -16,14 +16,15 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+import pymysql
 import pytest
 
 from etl.batch import get_batch
 from etl.config import Settings
 from etl.db import target_connection, transaction
-from etl.load import get_stale_rejects, load_students
+from etl.load import get_stale_rejects, load_payments, load_students
 from etl.models import StudentCanonical
-from etl.pipeline import run
+from etl.pipeline import _load_dim_fact, _retry, run
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("database")]
 
@@ -118,6 +119,56 @@ def test_stale_rejects_survive_a_rolled_back_load_transaction(
     assert {reject.rule_code for reject in stale} == {"STALE_RECORD"}
     assert {reject.disposition for reject in stale} == {"SKIPPED"}
     assert all(isinstance(reject.raw, dict) and reject.raw for reject in stale)
+
+
+def test_transient_retry_writes_one_stale_reject_per_record(
+    settings: Settings,
+    cleanup,
+    make_batch,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A retried dim/fact unit must not duplicate its durable stale rejects.
+
+    The first attempt writes the stale reject, then the payment load hits a
+    transient deadlock. The whole unit retries on a fresh transaction and runs
+    ``load_students`` again; the reject insert is idempotent per batch + record.
+    """
+    cleanup.track_students("SV973")
+    cleanup.purge()
+    seed_batch = make_batch()
+    retry_batch = make_batch()
+    load_students([_student("SV973")], seed_batch, settings)
+
+    patched = replace(
+        settings, retry_base_delay=0.0, retry_max_delay=0.0
+    )
+    calls = {"payments": 0}
+
+    def flaky_load_payments(*args, **kwargs):
+        calls["payments"] += 1
+        if calls["payments"] == 1:
+            raise pymysql.OperationalError(1213, "injected deadlock")
+        return load_payments(*args, **kwargs)
+
+    monkeypatch.setattr("etl.pipeline.load_payments", flaky_load_payments)
+
+    student_stats, payment_stats, stale = _retry(
+        patched,
+        "dim/fact load",
+        lambda: _load_dim_fact(
+            patched,
+            retry_batch,
+            [_student("SV973")],
+            [],
+            None,
+        ),
+    )
+
+    assert calls["payments"] == 2
+    assert student_stats.skipped == 1
+    assert payment_stats.inserted == payment_stats.updated == 0
+    assert len(stale) == 1
+    assert _count_rejects(settings, retry_batch, "STALE_RECORD") == 1
 
 
 def test_replay_artifacts_reconcile_with_etl_reject(

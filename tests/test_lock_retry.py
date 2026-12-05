@@ -139,6 +139,13 @@ def isolated_settings(
     warehouse = _connect(settings, TARGET_DB)
     try:
         _apply_script(warehouse, PROJECT_ROOT / "sql" / "warehouse" / "01_schema.sql")
+        _apply_script(
+            warehouse,
+            PROJECT_ROOT
+            / "sql"
+            / "warehouse"
+            / "03_batch_precision_and_reject_dedup.sql",
+        )
     finally:
         warehouse.close()
 

@@ -521,6 +521,17 @@ def _run(
             payment_stats = LoadStats()
             logger.info("Dry run: skipping dim/fact load")
         else:
+            # Record the checksum baseline verify must reproduce before the
+            # load. It comes from the canonical valid payments, never from a
+            # re-read of fact_thanh_toan (which would compare the table with
+            # itself and always pass). Always written; verification itself
+            # stays opt-in.
+            write_checksum_baseline(
+                batch_id,
+                resolved.paths.artifacts_dir,
+                resolved,
+                valid_payments,
+            )
             # One transaction: a payment failure rolls back the student load
             # too. A transient failure retries the whole unit on a fresh
             # connection/transaction, so no partial dim/fact rows survive.
@@ -584,9 +595,6 @@ def _run(
             ),
         )
         timings.mark("update_batch_counts")
-        # Record the checksum baseline verify must reproduce (read-only check
-        # 4). This is always written; verification itself stays opt-in.
-        write_checksum_baseline(batch_id, resolved.paths.artifacts_dir, resolved)
         if resolved.verify_enabled:
             report = verify_batch(batch_id, resolved)
             if not report.passed:

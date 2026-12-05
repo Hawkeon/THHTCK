@@ -86,8 +86,15 @@ def build_figures(fig_dir: Path) -> None:
     _arrow(ax, 2.4, 2.15, 3.0, 2.8)
     _arrow(ax, 5.2, 3.3, 5.8, 3.3)
     _arrow(ax, 8.0, 3.3, 8.4, 3.3)
-    _arrow(ax, 5.2, 1.9, 7.0, 1.6)
-    _arrow(ax, 7.0, 1.6, 8.9, 2.3)
+    # Control plane: both links start on a box edge and stay in the gaps
+    # below/right of the boxes, so no line begins in empty space.
+    _arrow(ax, 4.1, 2.3, 4.1, 1.6)
+    ax.text(4.2, 1.95, "ghi nhận batch", ha="left", va="center", fontsize=8)
+    ax.plot([8.0, 9.15, 9.15], [1.0, 1.0, 2.1], color="#33475b", lw=1.3,
+            solid_capstyle="butt")
+    ax.annotate("", xy=(9.15, 2.3), xytext=(9.15, 2.1),
+                arrowprops=dict(arrowstyle="->", color="#33475b", lw=1.3))
+    ax.text(9.25, 1.45, "watermark", ha="left", va="center", fontsize=8)
     ax.text(5.0, 4.75, "Luồng dữ liệu ETL ba tầng", ha="center",
             fontsize=11, fontweight="bold")
     fig.tight_layout()
@@ -107,19 +114,28 @@ def build_figures(fig_dir: Path) -> None:
          "dim_sinh_vien\nPK student_sk\nUQ (ma_sv, version)\nvalid_from, valid_to\nis_current, version")
     _box(ax, 3.6, 0.2, 2.8, 2.1,
          "fact_thanh_toan\nPK payment_sk\nUQ ma_giao_dich\nFK student_sk")
-    _box(ax, 7.2, 3.4, 2.5, 1.9,
+    _box(ax, 7.2, 4.0, 2.5, 1.6,
          "etl_batch\nPK batch_id\nstatus, counters")
-    _box(ax, 7.2, 0.5, 2.5, 2.0,
-         "etl_reject\nPK reject_id\nbatch_id, reject_code")
-    _arrow(ax, 2.7, 4.4, 3.6, 4.4)
-    _arrow(ax, 2.7, 1.4, 3.6, 1.2)
+    _box(ax, 7.2, 2.1, 2.5, 1.6,
+         "etl_watermark\nPK source_name\nwatermark_at\nlast_batch_id")
+    _box(ax, 7.2, 0.2, 2.5, 1.6,
+         "etl_reject\nPK reject_id\nFK batch_id\nrule_code")
+    # Only foreign keys that really exist in sql/warehouse/01_schema.sql are
+    # drawn. Staging tables feed the warehouse but declare no FK, so they carry
+    # no relation arrow.
     # FK fact_thanh_toan -> dim_sinh_vien: short vertical link in the free
     # band between the two boxes, clear of every label inside them.
     _arrow(ax, 5.95, 2.3, 5.95, 3.2)
-    ax.text(6.03, 2.75, "FK student_sk", ha="left", va="center",
+    ax.text(5.83, 2.75, "FK student_sk", ha="right", va="center",
             fontsize=7.5, color="#33475b")
-    _arrow(ax, 6.4, 4.2, 7.2, 4.2)
-    _arrow(ax, 6.4, 1.2, 7.2, 1.5)
+    # FK etl_reject -> etl_batch (fk_reject_batch): routed up the free
+    # channel between the warehouse and control columns, clear of etl_watermark.
+    ax.plot([7.2, 6.8, 6.8], [0.9, 0.9, 4.8], color="#33475b", lw=1.3,
+            solid_capstyle="butt")
+    ax.annotate("", xy=(7.2, 4.8), xytext=(6.8, 4.8),
+                arrowprops=dict(arrowstyle="->", color="#33475b", lw=1.3))
+    ax.text(6.64, 3.0, "FK batch_id", ha="center", va="center",
+            rotation=90, fontsize=7.5, color="#33475b")
     ax.text(5.0, 5.85, "Mô hình bảy bảng", ha="center",
             fontsize=11, fontweight="bold")
     fig.tight_layout()

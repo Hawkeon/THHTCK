@@ -278,7 +278,7 @@ Quy trình gồm ba tầng dữ liệu và một tầng điều khiển.
 
 **Tầng landing** lưu bản sao nguyên trạng dữ liệu nguồn trong thư mục `run_<batch_id>`, kèm mã băm để phát hiện thay đổi. Tầng này không biến đổi dữ liệu; mục đích là bảo đảm khả năng tái lập và đối chiếu.
 
-**Tầng staging** gồm `stg_sinh_vien` và `stg_thanh_toan`, lưu dữ liệu thô kèm `batch_id`, `row_no`, `source_file`, `loaded_at`. Staging là cầu nối giữa tệp và kho dữ liệu.
+**Tầng staging** gồm `stg_sinh_vien` và `stg_thanh_toan`, lưu dữ liệu thô kèm `batch_id`, `row_no`, `created_at` và các cột `*_raw`; riêng `stg_sinh_vien` có thêm `raw_line`, `stg_thanh_toan` có thêm `raw_json`. Staging là cầu nối giữa tệp và kho dữ liệu.
 
 **Tầng warehouse** gồm `dim_sinh_vien` và `fact_thanh_toan`, là tầng duy nhất phục vụ truy vấn phân tích. Dữ liệu đã được chuẩn hóa, khử trùng lặp và gán khóa thay thế.
 
@@ -300,7 +300,7 @@ Hai điểm đáng chú ý: reject được ghi trước khi nạp nên khi nạ
 
 ![Hình 3.2: Sơ đồ thực thể — liên kết rút gọn](figures/fig-3-2.png)
 
-Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.student_sk`, bảo đảm không có sự kiện mồ côi. `dim_sinh_vien` có ràng buộc duy nhất `(ma_sv, version)` và một chỉ mục duy nhất có điều kiện để bảo đảm mỗi `ma_sv` chỉ có một phiên bản đang mở. `etl_reject.batch_id` có khóa ngoại `fk_reject_batch` tham chiếu `etl_batch.batch_id` với `ON DELETE CASCADE`, nên reject luôn gắn với một batch và được dọn theo batch khi batch bị xóa; reject vẫn ghi được ngay cả khi batch lỗi vì dòng batch đã tồn tại từ đầu lần chạy. `etl_watermark` không đặt khóa ngoại cho `last_batch_id`, nên watermark vẫn giữ được mốc cũ kể cả khi batch tương ứng đã bị xóa.
+Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.student_sk`, bảo đảm không có sự kiện mồ côi. `dim_sinh_vien` có ràng buộc duy nhất `(ma_sv, version)` và chỉ mục `(ma_sv, is_current)` để tra cứu nhanh phiên bản đang mở; quy trình nạp bảo đảm mỗi `ma_sv` chỉ có một phiên bản mở bằng cách đóng phiên bản cũ trước khi chèn phiên bản mới. `etl_reject.batch_id` có khóa ngoại `fk_reject_batch` tham chiếu `etl_batch.batch_id` với `ON DELETE CASCADE`, nên reject luôn gắn với một batch và được dọn theo batch khi batch bị xóa; reject vẫn ghi được ngay cả khi batch lỗi vì dòng batch đã tồn tại từ đầu lần chạy. `etl_watermark` không đặt khóa ngoại cho `last_batch_id`, nên watermark vẫn giữ được mốc cũ kể cả khi batch tương ứng đã bị xóa.
 
 ### 3.4.2. Bảng chiều sinh viên
 
@@ -315,14 +315,15 @@ Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.stude
 | `email` | VARCHAR(100) | NULL | Email đã chuẩn hóa |
 | `lop` | VARCHAR(20) | NULL | Lớp |
 | `khoa` | VARCHAR(100) | NULL | Khoa |
-| `source_updated_at` | DATETIME | NOT NULL | Thời điểm cập nhật ở nguồn |
+| `source_updated_at` | DATETIME | NULL | Thời điểm cập nhật ở nguồn |
 | `valid_from` | DATETIME(6) | NOT NULL | Bắt đầu hiệu lực |
 | `valid_to` | DATETIME(6) | NULL | Kết thúc hiệu lực; NULL là đang mở |
-| `is_current` | TINYINT | NOT NULL | Cờ phiên bản đang mở |
-| `version` | INT | NOT NULL | Số phiên bản theo khóa nghiệp vụ |
-| `batch_id` | CHAR(36) | NOT NULL | Batch tạo hoặc cập nhật phiên bản |
+| `is_current` | TINYINT(1) | NOT NULL, mặc định 1 | Cờ phiên bản đang mở |
+| `version` | INT | NOT NULL, mặc định 1 | Số phiên bản theo khóa nghiệp vụ |
+| `etl_batch_id` | CHAR(36) | NOT NULL | Batch tạo hoặc cập nhật phiên bản |
+| `updated_at` | DATETIME | NOT NULL, tự cập nhật | Thời điểm cập nhật bản ghi |
 
-Ràng buộc bổ sung: `UNIQUE (ma_sv, version)`; chỉ mục duy nhất trên `ma_sv` với `is_current = 1`; `CHECK (valid_to IS NULL OR valid_to > valid_from)`; `CHECK (is_current IN (0, 1))`. Dùng `DATETIME(6)` thay vì `DATETIME` để hai phiên bản liên tiếp trong cùng một giây vẫn phân biệt được và tránh việc `valid_to` của bản cũ bị làm tròn bằng `valid_from` của bản mới.
+Ràng buộc bổ sung: `UNIQUE (ma_sv, version)`; chỉ mục `(ma_sv, is_current)`; `CHECK (version >= 1)`; `CHECK (is_current IN (0, 1))`; `CHECK (is_current = 0 OR valid_to IS NULL)`. Dùng `DATETIME(6)` thay vì `DATETIME` để hai phiên bản liên tiếp trong cùng một giây vẫn phân biệt được và tránh việc `valid_to` của bản cũ bị làm tròn bằng `valid_from` của bản mới.
 
 ### 3.4.3. Bảng sự kiện thanh toán
 
@@ -331,21 +332,21 @@ Ràng buộc bổ sung: `UNIQUE (ma_sv, version)`; chỉ mục duy nhất trên 
 | Cột | Kiểu | Ràng buộc | Mô tả |
 |---|---|---|---|
 | `payment_sk` | BIGINT | PK, tự tăng | Khóa thay thế |
-| `ma_giao_dich` | VARCHAR(12) | NOT NULL, UNIQUE | Mã giao dịch, khóa nghiệp vụ |
+| `ma_giao_dich` | VARCHAR(20) | NOT NULL, UNIQUE | Mã giao dịch, khóa nghiệp vụ |
 | `student_sk` | BIGINT | NOT NULL, FK | Tham chiếu phiên bản chiều |
-| `ma_sv` | VARCHAR(10) | NOT NULL | Mã sinh viên, giữ để truy vết |
 | `so_tien` | BIGINT | NOT NULL | Số tiền |
 | `ngay_thanh_toan` | DATE | NOT NULL | Ngày giao dịch |
-| `hoc_ky` | VARCHAR(9) | NOT NULL | Học kỳ |
-| `trang_thai` | VARCHAR(10) | NOT NULL | Trạng thái giao dịch |
-| `source_updated_at` | DATETIME | NOT NULL | Thời điểm cập nhật ở nguồn |
-| `batch_id` | CHAR(36) | NOT NULL | Batch đã nạp |
+| `hoc_ky` | VARCHAR(10) | NOT NULL | Học kỳ |
+| `trang_thai` | VARCHAR(20) | NOT NULL | Trạng thái giao dịch |
+| `source_updated_at` | DATETIME | NULL | Thời điểm cập nhật ở nguồn |
+| `etl_batch_id` | CHAR(36) | NOT NULL | Batch đã nạp |
+| `created_at` | DATETIME | NOT NULL, mặc định thời điểm hiện tại | Thời điểm tạo bản ghi |
 
-`UNIQUE (ma_giao_dich)` là cơ chế chính bảo đảm tính lặp lại cho bảng sự kiện.
+`UNIQUE (ma_giao_dich)` là cơ chế chính bảo đảm tính lặp lại cho bảng sự kiện. Khóa ngoại `fk_fact_tt_student` bảo đảm `student_sk` luôn trỏ tới một phiên bản chiều tồn tại; hai ràng buộc `CHECK (so_tien > 0)` và `CHECK (trang_thai IN ('SUCCESS', 'PENDING', 'FAILED'))` chặn số tiền không dương và trạng thái ngoài tập cho phép.
 
 ### 3.4.4. Bảng vận hành
 
-`etl_batch` lưu `batch_id`, `run_mode` (`FULL`, `DRY_RUN`, `INCREMENTAL`), `status` (`RUNNING`, `SUCCESS`, `FAILED`), thời điểm bắt đầu và kết thúc, các bộ đếm `extracted`, `valid`, `rejected`, `inserted`, `updated`, `skipped`, mã và thông điệp lỗi, cùng watermark đầu ra cho hai nguồn.
+`etl_batch` lưu `batch_id`, `run_mode` (`FULL`, `DRY_RUN`, `INCREMENTAL`), `status` (`RUNNING`, `SUCCESS`, `FAILED`), `source_file_hash`, thời điểm bắt đầu và kết thúc, các bộ đếm `extracted`, `valid`, `rejected`, `inserted`, `updated`, `skipped` và `error_message`.
 
 `etl_reject` lưu `reject_id`, `batch_id`, `source`, `row_no`, `raw_record`, `rule_code`, `reason`, `disposition` và `created_at`. `etl_watermark` lưu `source_name`, `watermark_at`, `last_batch_id` và `updated_at`, mỗi nguồn một dòng.
 

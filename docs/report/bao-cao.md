@@ -11,7 +11,7 @@
 
 # XÂY DỰNG QUY TRÌNH ETL ĐỂ ĐỒNG BỘ VÀ CHUẨN HÓA DỮ LIỆU
 
-**Chủ đề 02 — Hệ thống tích hợp dữ liệu sinh viên và thanh toán học phí**
+**Chủ đề 02 - Hệ thống tích hợp dữ liệu sinh viên và thanh toán học phí**
 
 &nbsp;
 
@@ -44,7 +44,7 @@
 
 ## XÂY DỰNG QUY TRÌNH ETL ĐỂ ĐỒNG BỘ VÀ CHUẨN HÓA DỮ LIỆU
 
-**Chủ đề 02 — Hệ thống tích hợp dữ liệu sinh viên và thanh toán học phí**
+**Chủ đề 02 - Hệ thống tích hợp dữ liệu sinh viên và thanh toán học phí**
 
 &nbsp;
 
@@ -63,15 +63,15 @@
 
 # LỜI NÓI ĐẦU
 
-Dữ liệu của một trường đại học thường nằm rải rác trong nhiều hệ thống được xây dựng ở những thời điểm khác nhau: phần mềm quản lý sinh viên, hệ thống thanh toán học phí, phần mềm thư viện và các công cụ hành chính. Mỗi hệ thống vận hành tốt trong phạm vi của mình, nhưng khi cần một báo cáo tổng hợp — chẳng hạn tỷ lệ sinh viên đã hoàn tất học phí theo học kỳ — dữ liệu lại không khớp hoặc không ghép được. Đây là bài toán mà quy trình ETL (Extract — Transform — Load) được thiết kế để giải quyết.
+Khi cần xác định tỷ lệ sinh viên hoàn tất học phí theo học kỳ, dữ liệu từ phần mềm quản lý sinh viên và hệ thống thanh toán có thể không khớp hoặc không ghép được. Vấn đề này xuất phát từ việc dữ liệu đại học thường nằm trong nhiều hệ thống được xây dựng ở các thời điểm khác nhau, kể cả thư viện và các công cụ hành chính. Mỗi hệ thống phục vụ phạm vi riêng; nhu cầu tổng hợp lại đòi hỏi quy tắc tích hợp chung. ETL (Extract - Transform - Load) là cách tiếp cận được nhóm sử dụng để xử lý yêu cầu đó.
 
-Báo cáo trình bày quá trình xây dựng một quy trình ETL cho hai nguồn dữ liệu: danh sách sinh viên dạng tệp CSV và giao dịch thanh toán trong MySQL. Quy trình được thiết kế để chạy lặp lại an toàn, ghi nhận đầy đủ lịch sử xử lý, cô lập dữ liệu lỗi thay vì làm hỏng kho dữ liệu, và lưu lịch sử thay đổi hồ sơ sinh viên theo SCD Type 2.
+Báo cáo trình bày việc xây dựng ETL cho danh sách sinh viên dạng CSV và giao dịch thanh toán trong MySQL. Nhóm tập trung vào khả năng chạy lại an toàn, dấu vết lịch sử xử lý và cơ chế cô lập dữ liệu lỗi để bảo vệ kho. Lịch sử thay đổi hồ sơ sinh viên được lưu theo SCD Type 2, làm cơ sở xem xét dữ liệu theo thời điểm.
 
-Nội dung gồm bảy chương: tổng quan, cơ sở lý thuyết, phân tích và thiết kế, triển khai, kiểm thử và kết quả, so sánh với các công cụ ETL hiện có, kết luận và hướng phát triển. Toàn bộ số liệu ở Chương 5 được lấy từ các lần chạy thực tế trên phiên bản mã nguồn đi kèm báo cáo, trên các lược đồ tách biệt với dữ liệu dùng chung; báo cáo không dùng số liệu ước lượng cho kết quả kiểm thử.
+Bảy chương đi từ tổng quan, cơ sở lý thuyết, phân tích và thiết kế đến triển khai, kiểm thử và kết quả, so sánh công cụ ETL, rồi kết luận và hướng phát triển. Số liệu tại Chương 5 đều lấy từ lần chạy thực tế của phiên bản mã nguồn tại thời điểm đo, sử dụng lược đồ tách biệt với dữ liệu dùng chung. Nhóm trình bày kết quả đo thay vì dùng ước lượng cho kiểm thử, đồng thời giới hạn kết luận theo phạm vi bằng chứng thu được.
 
 # LỜI CẢM ƠN
 
-Em xin chân thành cảm ơn [HỌ GIÁO VIÊN HƯỚNG DẪN] đã hướng dẫn và góp ý, đặc biệt về cách xử lý tính lặp lại của quy trình và cách kiểm chứng dữ liệu sau khi nạp. Em cũng cảm ơn quý thầy cô Khoa [TÊN KHOA] đã tạo điều kiện về tài liệu và môi trường thực hành, cùng các bạn lớp [LỚP] đã trao đổi và kiểm tra chéo kết quả. Do thời gian và kinh nghiệm còn hạn chế, báo cáo khó tránh khỏi thiếu sót; em mong nhận được nhận xét của thầy cô.
+Em xin cảm ơn [HỌ GIÁO VIÊN HƯỚNG DẪN] đã hướng dẫn và góp ý trong quá trình thực hiện, nhất là về cách xử lý tính lặp lại và kiểm chứng dữ liệu sau nạp. Những trao đổi, kiểm tra chéo kết quả với các bạn lớp [LỚP] cũng giúp em hoàn thiện bài làm. Em cảm ơn quý thầy cô Khoa [TÊN KHOA] đã tạo điều kiện về tài liệu và môi trường thực hành. Với thời gian và kinh nghiệm còn hạn chế, báo cáo có thể còn thiếu sót; em mong nhận được nhận xét của thầy cô để tiếp tục sửa chữa.
 
 # PHÂN CÔNG CÔNG VIỆC
 
@@ -102,9 +102,9 @@ Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do
 | DDL | Data Definition Language | Ngôn ngữ định nghĩa dữ liệu |
 | DQ | Data Quality | Chất lượng dữ liệu |
 | DW | Data Warehouse | Kho dữ liệu |
-| ETL | Extract — Transform — Load | Trích xuất — Biến đổi — Nạp |
-| ELT | Extract — Load — Transform | Trích xuất — Nạp — Biến đổi |
-| ERD | Entity Relationship Diagram | Sơ đồ thực thể — liên kết |
+| ETL | Extract - Transform - Load | Trích xuất - Biến đổi - Nạp |
+| ELT | Extract - Load - Transform | Trích xuất - Nạp - Biến đổi |
+| ERD | Entity Relationship Diagram | Sơ đồ thực thể - liên kết |
 | FK | Foreign Key | Khóa ngoại |
 | OLAP | Online Analytical Processing | Xử lý phân tích trực tuyến |
 | OLTP | Online Transaction Processing | Xử lý giao dịch trực tuyến |
@@ -128,13 +128,13 @@ Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do
 
 ## 1.1. Bối cảnh và bài toán
 
-Các hệ thống giao dịch được tối ưu cho việc ghi nhận từng nghiệp vụ nhỏ và giữ dữ liệu ở dạng chuẩn hóa cao, không được thiết kế cho báo cáo phân tích. Khoảng cách này tạo ra ba vấn đề. Thứ nhất, cùng một sinh viên có thể xuất hiện với định danh khác nhau ở các nguồn, ví dụ `SV001`, `sv-001` và `1`. Thứ hai, dữ liệu nguồn chứa lỗi nhập liệu: ngày sai định dạng, số tiền có dấu phân cách, email không hợp lệ, bản ghi trùng. Thứ ba, quy trình có thể phải chạy lại do sự cố; nếu không có cơ chế bảo vệ, dữ liệu sẽ bị nhân đôi hoặc ghi đè sai.
+Hệ thống giao dịch thường ưu tiên từng nghiệp vụ và tổ chức dữ liệu với mức chuẩn hóa cao, nên việc tổng hợp phân tích có thể gặp trở ngại. Cùng một sinh viên có thể mang định danh `SV001`, `sv-001` và `1` ở các nguồn khác nhau. Dữ liệu còn có ngày sai định dạng, số tiền có dấu phân cách, email không hợp lệ và bản ghi trùng. Khi phải chạy lại sau sự cố, thiếu cơ chế bảo vệ có thể dẫn đến nhân đôi dữ liệu hoặc ghi đè sai.
 
-Bài toán đặt ra bốn yêu cầu: đồng bộ hai nguồn khác định dạng; chuẩn hóa theo quy tắc thống nhất; bảo đảm chạy lại cho cùng kết quả; và lưu được lịch sử thay đổi để trả lời câu hỏi "tại thời điểm giao dịch, sinh viên này thuộc lớp nào". Ngoài ra, quy trình phải chạy được trên máy cá nhân với Docker, có lệnh kiểm tra môi trường, có kiểm chứng sau nạp và có bộ kiểm thử tự động đủ tin cậy để bàn giao.
+Nhóm xác định bốn yêu cầu: đồng bộ hai nguồn khác định dạng, chuẩn hóa theo quy tắc chung, giữ kết quả khi chạy lại và lưu lịch sử thay đổi. Yêu cầu cuối gắn với câu hỏi "tại thời điểm giao dịch, sinh viên này thuộc lớp nào". Giải pháp còn phải chạy trên máy cá nhân với Docker, có lệnh kiểm tra môi trường, kiểm chứng sau nạp và bộ kiểm thử tự động đủ tin cậy để bàn giao.
 
 ## 1.2. Hai nguồn dữ liệu
 
-Nguồn sinh viên là tệp `sinh_vien.csv` gồm 60 dòng dữ liệu và một dòng tiêu đề (Bảng 1.1). Dữ liệu được tạo có chủ đích chứa lỗi thường gặp: mã sai định dạng, họ tên rỗng, ngày sinh không hợp lệ hoặc ở tương lai, email sai, dòng trùng lặp và khoảng trắng thừa.
+Tệp `sinh_vien.csv` có 60 dòng dữ liệu và một dòng tiêu đề (Bảng 1.1). Nhóm chủ động đưa vào các lỗi thường gặp: mã sai định dạng, họ tên rỗng, ngày sinh không hợp lệ hoặc ở tương lai, email sai, dòng trùng và khoảng trắng thừa. Đây là đầu vào khảo sát xử lý lỗi, không phải mẫu đại diện cho chất lượng dữ liệu sinh viên nói chung.
 
 **Bảng 1.1: Cấu trúc tệp nguồn sinh viên**
 
@@ -148,7 +148,7 @@ Nguồn sinh viên là tệp `sinh_vien.csv` gồm 60 dòng dữ liệu và mộ
 | `khoa` | Chuỗi | Không | Khoa, tối đa 100 ký tự |
 | `updated_at` | Ngày giờ | Có | Thời điểm cập nhật ở hệ thống nguồn |
 
-Nguồn thanh toán là bảng `thanh_toan` trong MySQL, cũng gồm 60 dòng (Bảng 1.2). Nguồn này có kiểu dữ liệu do hệ quản trị kiểm soát nhưng vẫn chứa lỗi nghiệp vụ: số tiền bằng 0 hoặc âm, mã sinh viên không tồn tại, học kỳ sai định dạng, trạng thái ngoài tập cho phép.
+Với nguồn thanh toán, nhóm sử dụng bảng `thanh_toan` trong MySQL gồm 60 dòng (Bảng 1.2). Kiểu dữ liệu được hệ quản trị kiểm soát chưa đủ để bảo đảm giá trị có ý nghĩa nghiệp vụ. Trong bảng mẫu vẫn có số tiền bằng 0 hoặc âm, mã sinh viên không tồn tại, học kỳ sai định dạng và trạng thái ngoài tập cho phép.
 
 **Bảng 1.2: Cấu trúc bảng nguồn thanh toán**
 
@@ -164,53 +164,53 @@ Nguồn thanh toán là bảng `thanh_toan` trong MySQL, cũng gồm 60 dòng (B
 
 ## 1.3. Mục tiêu
 
-**Mục tiêu kỹ thuật:** xây dựng quy trình chạy bằng một lệnh với cấu hình YAML và biến môi trường; trích xuất từ CSV và MySQL vào landing và staging; biến đổi theo hợp đồng dữ liệu, sinh bản ghi chuẩn và bản ghi lỗi kèm mã lý do; nạp vào mô hình hình sao với SCD Type 2 cho chiều sinh viên; bảo đảm tính lặp lại; ghi nhật ký batch, artifact và điểm chất lượng; cung cấp lệnh kiểm tra môi trường, kiểm chứng, truy vết và dọn dẹp.
+**Mục tiêu kỹ thuật:** xây dựng quy trình chạy bằng một lệnh, nhận cấu hình từ YAML và biến môi trường; trích xuất CSV, MySQL vào landing và staging, rồi biến đổi theo hợp đồng dữ liệu để phân tách bản ghi chuẩn với bản ghi lỗi có mã lý do. Đích nạp là mô hình hình sao với SCD Type 2 cho chiều sinh viên. Tính lặp lại được kiểm soát cùng nhật ký batch, artifact và điểm chất lượng; các lệnh kiểm tra môi trường, kiểm chứng, truy vết và dọn dẹp phục vụ vận hành.
 
-**Mục tiêu kiểm chứng:** có bộ kiểm thử phân biệt thuần và tích hợp; có kịch bản nghiệm thu đầu-cuối T01–T16 trên lược đồ tách biệt; có số liệu đo thực tế về thời gian, số dòng và hiệu năng.
+**Mục tiêu kiểm chứng:** tách kiểm thử thuần khỏi kiểm thử tích hợp để nhận diện phạm vi của từng kết quả; thực hiện nghiệm thu đầu-cuối T01-T16 trên lược đồ tách biệt; ghi lại thời gian, số dòng và hiệu năng từ phép đo thực tế.
 
 ## 1.4. Phạm vi
 
-**Trong phạm vi:** hai nguồn dữ liệu; bảy bảng đích gồm hai staging, hai bảng kho và ba bảng vận hành; xử lý theo lô; trích xuất tăng dần theo watermark; SCD2 cho `dim_sinh_vien`; năm chiều chất lượng với ngưỡng cấu hình; kiểm chứng sau nạp, khóa tương tranh, thử lại và dọn dẹp; kiểm thử tự động và kịch bản nghiệm thu.
+**Trong phạm vi:** quy trình xử lý theo lô cho hai nguồn, nạp vào bảy bảng đích gồm hai staging, hai bảng kho và ba bảng vận hành. Thiết kế bao gồm trích xuất tăng dần theo watermark, SCD2 cho `dim_sinh_vien` và năm chiều chất lượng với ngưỡng cấu hình. Kiểm chứng sau nạp, khóa tương tranh, thử lại và dọn dẹp được triển khai cùng bộ kiểm thử tự động và kịch bản nghiệm thu.
 
-**Ngoài phạm vi:** giao diện người dùng; triển khai cloud hoặc phân tán; dữ liệu phi cấu trúc; CDC theo binlog; mô hình OLAP và dashboard; xóa cứng ở nguồn; mã hóa dữ liệu nhạy cảm.
+**Ngoài phạm vi:** nhóm chưa triển khai giao diện người dùng, hạ tầng cloud hoặc phân tán, cũng chưa xử lý dữ liệu phi cấu trúc. CDC theo binlog, mô hình OLAP và dashboard, xóa cứng ở nguồn và mã hóa dữ liệu nhạy cảm được đặt ngoài giới hạn thực hiện của đồ án.
 
 ## 1.5. Phương pháp và bố cục
 
-Đề tài thực hiện theo bốn bước: chốt hợp đồng dữ liệu trong `docs/contracts.md` trước khi viết mã; thiết kế mô hình hình sao và luồng ba tầng; triển khai theo module và kiểm thử song song; đo lường trên hệ thống thật với lược đồ tách biệt.
+Phương pháp gồm bốn bước: chốt hợp đồng dữ liệu trong `docs/contracts.md` trước khi viết mã; thiết kế mô hình hình sao và luồng ba tầng; triển khai theo module đi kèm kiểm thử; đo trên hệ thống thật với lược đồ tách biệt. Kết quả đo là căn cứ đối chiếu thiết kế với hành vi thực thi.
 
-Báo cáo gồm bảy chương: Chương 1 tổng quan; Chương 2 cơ sở lý thuyết; Chương 3 phân tích và thiết kế; Chương 4 triển khai; Chương 5 kiểm thử và kết quả; Chương 6 so sánh với công cụ ETL; Chương 7 kết luận và hướng phát triển. Phụ lục A hướng dẫn chạy, Phụ lục B bảng mã lỗi, Phụ lục C chi tiết nghiệm thu.
+Bảy chương lần lượt trình bày: Chương 1 tổng quan; Chương 2 cơ sở lý thuyết; Chương 3 phân tích và thiết kế; Chương 4 triển khai; Chương 5 kiểm thử và kết quả; Chương 6 so sánh với công cụ ETL; Chương 7 kết luận và hướng phát triển. Phụ lục A cung cấp hướng dẫn chạy, Phụ lục B tập hợp mã lỗi và Phụ lục C nêu chi tiết nghiệm thu.
 
 # Chương 2. CƠ SỞ LÝ THUYẾT
 
 ## 2.1. ETL và ELT
 
-ETL gồm ba giai đoạn: Extract đọc dữ liệu nguồn, Transform làm sạch và chuẩn hóa, Load ghi vào mô hình đích. ELT đảo thứ tự hai giai đoạn sau: nạp thô vào đích trước rồi biến đổi bằng ngôn ngữ của đích. ELT phổ biến khi kho dữ liệu đám mây tách biệt lưu trữ và tính toán, khiến chi phí biến đổi tại chỗ thấp hơn chi phí di chuyển dữ liệu.
+Trong quy trình ETL, Extract đọc dữ liệu nguồn, Transform làm sạch và chuẩn hóa, còn Load ghi kết quả vào mô hình đích. ELT đổi thứ tự hai giai đoạn sau: dữ liệu thô được nạp trước, rồi biến đổi bằng ngôn ngữ của hệ thống đích. Việc kho dữ liệu đám mây tách lưu trữ khỏi tính toán có thể làm biến đổi tại chỗ ít tốn kém hơn di chuyển dữ liệu, qua đó giải thích sự phổ biến của ELT. Lựa chọn giữa hai cách vì thế gắn với nơi thực hiện và kiểm soát biến đổi.
 
-Hai cách khác nhau ở điểm kiểm soát: ETL chặn dữ liệu sai trước khi vào kho; ELT cho dữ liệu thô vào kho rồi kiểm tra sau. Đề tài chọn ETL vì đích là MySQL, yêu cầu "không làm hỏng kho khi nguồn lỗi" đòi hỏi chặn trước, và biến đổi ở tầng ứng dụng dễ kiểm thử bằng Python.
+Xét ở điểm kiểm soát, ETL kiểm tra và chặn dữ liệu sai trước khi nạp vào kho, trong khi ELT thực hiện kiểm tra sau khi dữ liệu thô đã vào đích. Nhóm chọn ETL cho đích MySQL vì yêu cầu "không làm hỏng kho khi nguồn lỗi" đòi hỏi kiểm soát trước bước nạp. Biến đổi ở tầng ứng dụng cũng thuận tiện cho kiểm thử bằng Python. Lập luận này phù hợp với phạm vi đồ án, không hàm ý ETL ưu thế hơn ELT trong mọi kiến trúc.
 
 ## 2.2. Kho dữ liệu, data mart và mô hình hình sao
 
-Kho dữ liệu là nơi lưu trữ dữ liệu tích hợp từ nhiều nguồn, được tổ chức cho phân tích và không thay đổi sau khi nạp. Data mart là một phần của kho, phục vụ một chủ đề hoặc nhóm người dùng. Mô hình hình sao đặt bảng sự kiện chứa phép đo và khóa ngoại ở trung tâm, xung quanh là các bảng chiều mô tả ngữ cảnh. Mô hình này truy vấn đơn giản, ít phép nối, nhưng dư thừa dữ liệu mô tả và cần cơ chế quản lý phiên bản khi thuộc tính chiều thay đổi.
+Khái niệm kho dữ liệu của Inmon [2] nhấn mạnh dữ liệu tích hợp phục vụ phân tích và tính ổn định sau nạp. Data mart giới hạn vào một chủ đề hoặc nhóm người dùng. Mô hình hình sao của Kimball và Ross [1] đặt bảng sự kiện chứa phép đo, khóa ngoại ở trung tâm; các bảng chiều cung cấp ngữ cảnh. Cách tổ chức này giúp truy vấn đơn giản, ít phép nối, đổi lại là dữ liệu mô tả dư thừa và nhu cầu quản lý phiên bản khi thuộc tính chiều thay đổi.
 
-Trong đề tài, hai bảng phân tích — `dim_sinh_vien` và `fact_thanh_toan` — tạo thành một data mart nhỏ theo chủ đề sinh viên và học phí.
+Hai bảng phân tích `dim_sinh_vien` và `fact_thanh_toan` trong đồ án tạo thành một data mart nhỏ về sinh viên và học phí. Cách gọi này thể hiện đúng giới hạn chủ đề của mô hình.
 
 ## 2.3. Khóa nghiệp vụ và khóa thay thế
 
-Khóa nghiệp vụ là định danh theo cách người dùng hiểu, ví dụ `SV001`. Khóa thay thế là định danh do kho dữ liệu sinh ra, thường là số nguyên tự tăng. Tách hai loại khóa giúp kho ổn định khi nguồn đổi cách đánh mã, phép nối nhanh hơn, và quan trọng nhất với SCD2: một khóa nghiệp vụ tương ứng nhiều khóa thay thế, mỗi khóa đại diện một phiên bản theo thời gian.
+Khóa nghiệp vụ nhận diện đối tượng theo cách người dùng hiểu, chẳng hạn `SV001`; khóa thay thế do kho sinh ra, thường là số nguyên tự tăng. Theo mô hình chiều [1], tách hai loại khóa giúp kho ổn định khi nguồn đổi cách đánh mã và có thể tăng tốc phép nối. Với SCD2, một khóa nghiệp vụ gắn với nhiều khóa thay thế, mỗi khóa ứng với một phiên bản theo thời gian.
 
-Trong đề tài, `dim_sinh_vien` có khóa chính `student_sk` và ràng buộc duy nhất `(ma_sv, version)`; `fact_thanh_toan` có khóa ngoại `student_sk`.
+Áp dụng sự phân biệt trên, nhóm đặt khóa chính `student_sk` và ràng buộc duy nhất `(ma_sv, version)` cho `dim_sinh_vien`. Bảng `fact_thanh_toan` tham chiếu phiên bản chiều qua khóa ngoại `student_sk`.
 
 ## 2.4. Làm sạch, chuẩn hóa và khử trùng lặp
 
-Có ba cách xử lý giá trị lỗi: sửa nếu suy ra được, thay bằng mặc định, hoặc loại bỏ. Đề tài chọn "loại bỏ và ghi nhận" cho trường bắt buộc, "sửa có kiểm soát" cho trường có quy tắc rõ ràng. Ví dụ `sv-001` được chuẩn hóa thành `SV001`; mã `XX1` bị loại với `INVALID_STUDENT_ID`; email sai định dạng giữ dòng nhưng đặt NULL và ghi cảnh báo `INVALID_EMAIL`.
+Giá trị lỗi có thể được sửa khi suy ra được, thay bằng mặc định hoặc loại khỏi tập nạp. Nhóm chọn "loại bỏ và ghi nhận" đối với trường bắt buộc, chỉ "sửa có kiểm soát" khi quy tắc rõ ràng: `sv-001` thành `SV001`, còn `XX1` bị loại với `INVALID_STUDENT_ID`. Email sai định dạng vẫn giữ dòng nhưng đặt NULL và ghi cảnh báo `INVALID_EMAIL`. Hai cách xử lý phân biệt lỗi làm mất khả năng nạp với lỗi có thể cô lập ở cấp trường.
 
-Chuẩn hóa nghiệp vụ gồm: cắt khoảng trắng, gộp khoảng trắng liên tiếp, chữ hoa cho mã, chữ thường cho email, thống nhất định dạng ngày, bỏ dấu phân cách trong số tiền. Các quy tắc này nằm trong `docs/mapping.md`, `etl/rules.py` và `etl/transform.py`.
+Các phép chuẩn hóa nghiệp vụ gồm cắt và gộp khoảng trắng, chuyển mã sang chữ hoa, chuyển email sang chữ thường, thống nhất định dạng ngày và bỏ dấu phân cách trong số tiền. Nhóm quy định các phép này tại `docs/mapping.md`, `etl/rules.py` và `etl/transform.py`, để cách sửa giá trị có thể được đối chiếu với quy tắc thay vì phụ thuộc suy đoán khi xử lý.
 
-Khử trùng lặp thực hiện ba bước: gom theo khóa nghiệp vụ đã chuẩn hóa; sắp xếp theo `source_updated_at` giảm dần, dùng `row_no` làm tiêu chí phụ; giữ bản ghi đầu và ghi các bản còn lại với mã `DUPLICATE`. Cách này bảo đảm kết quả không phụ thuộc thứ tự đọc tệp.
+Để khử trùng lặp, bản ghi được gom theo khóa nghiệp vụ đã chuẩn hóa rồi sắp xếp giảm dần theo `source_updated_at`; `row_no` là tiêu chí phụ. Chỉ bản ghi đầu được giữ, các bản còn lại mang mã `DUPLICATE`. Quy tắc chọn bản ghi được xác định rõ nhằm bảo đảm kết quả không phụ thuộc thứ tự đọc tệp.
 
 ## 2.5. Năm chiều chất lượng dữ liệu
 
-Đề tài dùng năm chiều tính trực tiếp từ dữ liệu và bảng reject:
+DAMA-DMBOK [3] cung cấp khung tham chiếu về quản lý chất lượng dữ liệu. Trong phạm vi triển khai, nhóm cụ thể hóa năm chiều bằng các phép tính trực tiếp từ dữ liệu và bảng reject dưới đây. Cần phân biệt tên chiều chất lượng với chỉ báo đang dùng để đo chiều đó:
 
 - **Độ đầy đủ:** `1 − ô rỗng / (3 × số sinh viên hợp lệ)`, tính trên ba trường tùy chọn `email`, `lop`, `khoa`.
 - **Độ hợp lệ:** `số bản ghi hợp lệ / tổng đầu vào`.
@@ -218,27 +218,27 @@ Khử trùng lặp thực hiện ba bước: gom theo khóa nghiệp vụ đã c
 - **Tính nhất quán:** `1 − số ORPHAN_STUDENT / tổng đầu vào`.
 - **Tính kịp thời:** `1 − số FUTURE_DATE / tổng đầu vào`.
 
-Ngoài ra còn theo dõi số dòng trích xuất, số dòng nạp, số reject theo mã, thời gian từng giai đoạn và thông lượng nạp để chẩn đoán.
+Bên cạnh các chỉ báo chất lượng, nhóm theo dõi số dòng trích xuất, số dòng nạp, reject theo mã, thời gian từng giai đoạn và thông lượng nạp. Đây là các số đo phục vụ chẩn đoán vận hành.
 
 ## 2.6. Slowly Changing Dimension
 
-SCD Type 1 ghi đè giá trị cũ, đơn giản nhưng mất lịch sử. SCD Type 2 thêm dòng mới cho mỗi thay đổi, đánh dấu khoảng hiệu lực bằng `valid_from`, `valid_to`, `is_current` và `version`; dòng cũ được đóng, dòng mới được mở. SCD Type 3 thêm cột lưu giá trị trước, chỉ giữ được một mức lịch sử.
+SCD Type 1 ghi đè giá trị cũ, đơn giản nhưng mất lịch sử. SCD Type 2 thêm dòng cho mỗi thay đổi, dùng `valid_from`, `valid_to`, `is_current`, `version` để quản lý hiệu lực; dòng cũ đóng, dòng mới mở. SCD Type 3 thêm cột lưu giá trị trước, chỉ giữ được một mức lịch sử. Cách phân loại của Kimball và Ross [1] đặt yêu cầu lịch sử bên cạnh chi phí triển khai khi lựa chọn dạng cập nhật.
 
-Đề tài chọn SCD2 cho `dim_sinh_vien` vì báo cáo học phí theo học kỳ cần dữ liệu tại thời điểm giao dịch. Khoảng hiệu lực dùng dạng nửa mở: một phiên bản có hiệu lực tại `t` khi `valid_from <= t < valid_to`. Dạng này tránh chồng lấn tại biên: nếu bản cũ đóng tại `T` và bản mới mở tại `T`, thời điểm `T` thuộc về bản mới duy nhất. Ràng buộc "mỗi khóa nghiệp vụ có tối đa một phiên bản đang mở" được bảo đảm bằng logic nạp và kiểm thử.
+Nhu cầu xác định hồ sơ sinh viên tại thời điểm giao dịch dẫn nhóm đến lựa chọn SCD2 cho `dim_sinh_vien`. Một phiên bản có hiệu lực tại `t` khi `valid_from <= t < valid_to`, tức khoảng nửa mở. Nếu bản cũ đóng tại `T` và bản mới mở tại `T`, mốc `T` chỉ thuộc bản mới, tránh chồng lấn ở biên. Logic nạp cùng kiểm thử chịu trách nhiệm duy trì điều kiện "mỗi khóa nghiệp vụ có tối đa một phiên bản đang mở".
 
 ## 2.7. Tính lặp lại và watermark
 
-Một thao tác là idempotent nếu chạy nhiều lần cho cùng kết quả như chạy một lần. Trong ETL, điều này quan trọng vì batch có thể thất bại giữa chừng, lịch chạy có thể kích hoạt trùng, và người vận hành có thể chạy lại để kiểm tra. Đề tài đạt tính lặp lại bằng ràng buộc duy nhất trên khóa nghiệp vụ, upsert thay vì xóa toàn bộ, và so sánh `source_updated_at` để bỏ qua bản ghi cũ với mã `STALE_RECORD`.
+Tính idempotent được hiểu là thực hiện nhiều lần vẫn cho kết quả như thực hiện một lần. Yêu cầu này xuất phát từ những tình huống vận hành cụ thể: batch dừng giữa chừng, lịch chạy kích hoạt trùng hoặc người vận hành chạy lại để kiểm tra. Trong đồ án, ràng buộc duy nhất trên khóa nghiệp vụ được kết hợp với upsert thay cho xóa toàn bộ. So sánh `source_updated_at` giúp nhận diện bản ghi cũ để bỏ qua và ghi mã `STALE_RECORD`.
 
-Watermark là mốc dữ liệu đã xử lý thành công, thường là `updated_at` lớn nhất của lần chạy trước. Watermark đúng cần ba điều kiện: chỉ cập nhật sau khi batch thành công; đơn điệu không giảm; có cửa sổ chồng lấn để bắt bản ghi đến muộn. Đề tài lưu watermark theo từng nguồn trong `etl_watermark`, đọc với `watermark − overlap`, ghi bằng `GREATEST` trong cùng giao dịch với việc đánh dấu batch thành công.
+Watermark đánh dấu phần dữ liệu đã xử lý thành công, thường bằng `updated_at` lớn nhất của lần chạy trước. Nhóm đặt ba điều kiện: chỉ cập nhật sau thành công, không cho mốc giảm và đọc chồng lấn để bắt bản ghi đến muộn. Mỗi nguồn có một dòng trong `etl_watermark`; đọc từ `watermark − overlap`, ghi bằng `GREATEST` trong cùng giao dịch đánh dấu thành công. Do phần đọc chồng lấn có dữ liệu đã xử lý, watermark phải được xét cùng tính lặp lại.
 
 ## 2.8. Kiểm toán batch, giao dịch và khóa tương tranh
 
-Kiểm toán batch ghi lại mỗi lần chạy: thời điểm, chế độ, số dòng đọc, nạp, loại và kết thúc, phục vụ chẩn đoán, nghiệm thu và báo cáo chất lượng. Đề tài dùng `etl_batch` với trạng thái `RUNNING`, `SUCCESS`, `FAILED`; mỗi batch có thư mục artifact riêng chứa landing, báo cáo chất lượng, reject, bộ đếm và nhật ký.
+Mỗi lần chạy để lại dấu vết kiểm toán về thời điểm, chế độ, số dòng đọc, nạp, loại và trạng thái kết thúc. Bảng `etl_batch` sử dụng các trạng thái `RUNNING`, `SUCCESS`, `FAILED`. Landing, báo cáo chất lượng, reject, bộ đếm và nhật ký được đặt trong thư mục artifact riêng của batch, làm căn cứ cho chẩn đoán và nghiệm thu.
 
-Giao dịch bảo vệ kho khỏi trạng thái nửa vời. Đề tài nạp chiều và sự kiện trong cùng một giao dịch, nhưng ghi batch và reject bằng kết nối tự cam kết riêng để thông tin lỗi tồn tại kể cả khi giao dịch nạp thất bại.
+Giao dịch được dùng để tránh lưu dữ liệu phân tích ở trạng thái nạp dở. Nhóm nạp chiều và sự kiện trong cùng một giao dịch, còn batch và reject được ghi bằng kết nối tự cam kết riêng. Sự tách biệt này giữ lại thông tin lỗi ngay cả khi giao dịch nạp bị cuộn lại.
 
-Khi hai tiến trình chạy đồng thời, chúng có thể cùng đọc một watermark và tạo kết quả sai. Đề tài dùng khóa tư vấn MySQL (`GET_LOCK`/`RELEASE_LOCK`), gắn với phiên kết nối và tự giải phóng khi phiên kết thúc. Lỗi tạm thời được thử lại có chọn lọc: chỉ các mã `1205`, `1213`, `2006`, `2013`, với thời gian chờ tăng theo cấp số nhân và có nhiễu ngẫu nhiên.
+Hai tiến trình đồng thời có thể đọc cùng một watermark và tạo kết quả sai. Để kiểm soát tình huống đó, nhóm dùng khóa tư vấn MySQL (`GET_LOCK`/`RELEASE_LOCK`); theo tài liệu MySQL [4], khóa gắn với phiên kết nối và được giải phóng khi phiên kết thúc. Chính sách thử lại cũng giới hạn phạm vi: chỉ áp dụng cho các mã `1205`, `1213`, `2006`, `2013`, với thời gian chờ tăng theo cấp số nhân kèm nhiễu ngẫu nhiên.
 
 
 
@@ -286,33 +286,33 @@ Khi hai tiến trình chạy đồng thời, chúng có thể cùng đọc một
 
 ## 3.3. Kiến trúc tổng thể
 
-Quy trình gồm ba tầng dữ liệu và một tầng điều khiển.
+Nhóm tổ chức kiến trúc thành ba tầng dữ liệu, đi kèm một tầng điều khiển. Cách phân chia này tách nơi lưu bản gốc khỏi nơi dữ liệu đã đủ điều kiện phục vụ phân tích.
 
-**Tầng landing** lưu bản sao nguyên trạng dữ liệu nguồn trong thư mục `run_<batch_id>`, kèm mã băm để phát hiện thay đổi. Tầng này không biến đổi dữ liệu; mục đích là bảo đảm khả năng tái lập và đối chiếu.
+**Tầng landing** giữ bản sao nguyên trạng của nguồn trong thư mục `run_<batch_id>`, kèm mã băm để phát hiện thay đổi. Không có phép biến đổi ở tầng này. Giá trị của landing nằm ở khả năng tái lập và đối chiếu đầu vào khi kết quả nạp cần được kiểm tra lại.
 
-**Tầng staging** gồm `stg_sinh_vien` và `stg_thanh_toan`, lưu dữ liệu thô kèm `batch_id`, `row_no`, `created_at` và các cột `*_raw`; riêng `stg_sinh_vien` có thêm `raw_line`, `stg_thanh_toan` có thêm `raw_json`. Staging là cầu nối giữa tệp và kho dữ liệu.
+**Tầng staging** lưu dữ liệu thô trong `stg_sinh_vien` và `stg_thanh_toan`. Ngoài các cột `*_raw`, mỗi dòng có `batch_id`, `row_no` và `created_at`; `raw_line` được bổ sung cho `stg_sinh_vien`, còn `raw_json` dành cho `stg_thanh_toan`. Tầng trung gian này nối dữ liệu ở tệp nguồn với quá trình nạp kho mà vẫn giữ ngữ cảnh dòng.
 
-**Tầng warehouse** gồm `dim_sinh_vien` và `fact_thanh_toan`, là tầng duy nhất phục vụ truy vấn phân tích. Dữ liệu đã được chuẩn hóa, khử trùng lặp và gán khóa thay thế.
+**Tầng warehouse** dành cho truy vấn phân tích, gồm `dim_sinh_vien` và `fact_thanh_toan`. Dữ liệu tại đây đã qua chuẩn hóa, khử trùng lặp và gán khóa thay thế; các tầng trước không phục vụ truy vấn phân tích trong thiết kế này.
 
-**Tầng điều khiển** gồm `etl_batch`, `etl_reject`, `etl_watermark` và các module Python.
+**Tầng điều khiển** tập hợp `etl_batch`, `etl_reject`, `etl_watermark` cùng các module Python để điều phối và ghi nhận quá trình xử lý.
 
 **Hình 3.1: Kiến trúc ba tầng của quy trình ETL**
 
 ![Hình 3.1: Kiến trúc ba tầng của quy trình ETL](figures/fig-3-1.png)
 
-Một batch chạy theo thứ tự: nạp cấu hình; lấy khóa tương tranh; tạo batch `RUNNING` và thư mục artifact; đọc watermark nếu chạy tăng dần; trích xuất hai nguồn vào landing và staging; biến đổi sinh viên; thu thập mã sinh viên đã biết; biến đổi thanh toán; ghi reject; tính điểm chất lượng và áp ngưỡng; nạp chiều và sự kiện trong một giao dịch; đọc lại stale; ghi artifact; kiểm chứng nếu bật; đánh dấu `SUCCESS` và cập nhật watermark; giải phóng khóa.
+Quy trình nạp cấu hình, lấy khóa tương tranh, tạo batch `RUNNING` và thư mục artifact, rồi đọc watermark nếu chạy tăng dần. Hai nguồn được trích xuất vào landing và staging. Sinh viên được biến đổi trước, sau đó tập mã sinh viên đã biết được thu thập để biến đổi thanh toán. Tiếp đến là ghi reject, tính điểm chất lượng, áp ngưỡng và nạp chiều, sự kiện trong một giao dịch. Cuối cùng, quy trình đọc lại stale, ghi artifact, kiểm chứng nếu bật, đánh dấu `SUCCESS` cùng cập nhật watermark và giải phóng khóa.
 
-Hai điểm đáng chú ý: reject được ghi trước khi nạp nên khi nạp lỗi vẫn có dữ liệu chẩn đoán; watermark chỉ cập nhật ở bước cuối nên batch lỗi không làm mất dữ liệu chưa xử lý.
+Thứ tự xử lý thể hiện sự đánh đổi giữa lưu dấu vết và cam kết dữ liệu. Reject được ghi trước bước nạp để vẫn còn căn cứ chẩn đoán khi nạp lỗi. Watermark lại chỉ được cập nhật ở cuối, tránh việc batch thất bại làm bỏ qua phần dữ liệu chưa xử lý thành công.
 
 ## 3.4. Mô hình dữ liệu
 
-### 3.4.1. Sơ đồ thực thể — liên kết
+### 3.4.1. Sơ đồ thực thể - liên kết
 
-**Hình 3.2: Sơ đồ thực thể — liên kết rút gọn**
+**Hình 3.2: Sơ đồ thực thể - liên kết rút gọn**
 
-![Hình 3.2: Sơ đồ thực thể — liên kết rút gọn](figures/fig-3-2.png)
+![Hình 3.2: Sơ đồ thực thể - liên kết rút gọn](figures/fig-3-2.png)
 
-Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.student_sk`, bảo đảm không có sự kiện mồ côi. `dim_sinh_vien` có ràng buộc duy nhất `(ma_sv, version)` và chỉ mục `(ma_sv, is_current)` để tra cứu nhanh phiên bản đang mở; quy trình nạp bảo đảm mỗi `ma_sv` chỉ có một phiên bản mở bằng cách đóng phiên bản cũ trước khi chèn phiên bản mới. `etl_reject.batch_id` có khóa ngoại `fk_reject_batch` tham chiếu `etl_batch.batch_id` với `ON DELETE CASCADE`, nên reject luôn gắn với một batch và được dọn theo batch khi batch bị xóa; reject vẫn ghi được ngay cả khi batch lỗi vì dòng batch đã tồn tại từ đầu lần chạy. `etl_watermark` không đặt khóa ngoại cho `last_batch_id`, nên watermark vẫn giữ được mốc cũ kể cả khi batch tương ứng đã bị xóa.
+Khóa ngoại từ `fact_thanh_toan.student_sk` đến `dim_sinh_vien.student_sk` ngăn sự kiện tham chiếu một phiên bản chiều không tồn tại. Trong bảng chiều, ràng buộc duy nhất `(ma_sv, version)` phân biệt phiên bản, còn chỉ mục `(ma_sv, is_current)` hỗ trợ tra cứu phiên bản mở. Điều kiện mỗi `ma_sv` chỉ có một phiên bản mở được duy trì bởi quy trình đóng bản cũ trước khi chèn bản mới. Với dữ liệu vận hành, `etl_reject.batch_id` tham chiếu `etl_batch.batch_id` qua `fk_reject_batch` và `ON DELETE CASCADE`: reject gắn với batch và được dọn khi batch bị xóa. Dòng batch đã tồn tại từ đầu nên reject vẫn ghi được khi batch lỗi. Riêng `etl_watermark.last_batch_id` không có khóa ngoại, nhờ đó mốc xử lý vẫn được giữ khi batch tương ứng đã bị xóa.
 
 ### 3.4.2. Bảng chiều sinh viên
 
@@ -335,7 +335,7 @@ Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.stude
 | `etl_batch_id` | CHAR(36) | NOT NULL | Batch tạo hoặc cập nhật phiên bản |
 | `updated_at` | DATETIME | NOT NULL, tự cập nhật | Thời điểm cập nhật bản ghi |
 
-Ràng buộc bổ sung: `UNIQUE (ma_sv, version)`; chỉ mục `(ma_sv, is_current)`; `CHECK (version >= 1)`; `CHECK (is_current IN (0, 1))`; `CHECK (is_current = 0 OR valid_to IS NULL)`. Dùng `DATETIME(6)` thay vì `DATETIME` để hai phiên bản liên tiếp trong cùng một giây vẫn phân biệt được và tránh việc `valid_to` của bản cũ bị làm tròn bằng `valid_from` của bản mới.
+Ngoài cấu trúc trong bảng, thiết kế đặt `UNIQUE (ma_sv, version)`, chỉ mục `(ma_sv, is_current)` và các điều kiện `CHECK (version >= 1)`, `CHECK (is_current IN (0, 1))`, `CHECK (is_current = 0 OR valid_to IS NULL)`. Nhóm dùng `DATETIME(6)` thay cho `DATETIME` để phân biệt hai phiên bản liên tiếp trong cùng một giây. Độ chính xác này tránh việc làm tròn `valid_to` của bản cũ bằng `valid_from` của bản mới.
 
 ### 3.4.3. Bảng sự kiện thanh toán
 
@@ -354,19 +354,19 @@ Ràng buộc bổ sung: `UNIQUE (ma_sv, version)`; chỉ mục `(ma_sv, is_curre
 | `etl_batch_id` | CHAR(36) | NOT NULL | Batch đã nạp |
 | `created_at` | DATETIME | NOT NULL, mặc định thời điểm hiện tại | Thời điểm tạo bản ghi |
 
-`UNIQUE (ma_giao_dich)` là cơ chế chính bảo đảm tính lặp lại cho bảng sự kiện. Khóa ngoại `fk_fact_tt_student` bảo đảm `student_sk` luôn trỏ tới một phiên bản chiều tồn tại; hai ràng buộc `CHECK (so_tien > 0)` và `CHECK (trang_thai IN ('SUCCESS', 'PENDING', 'FAILED'))` chặn số tiền không dương và trạng thái ngoài tập cho phép.
+Ở bảng sự kiện, `UNIQUE (ma_giao_dich)` là ràng buộc chính phục vụ tính lặp lại. Khóa ngoại `fk_fact_tt_student` yêu cầu `student_sk` trỏ đến phiên bản chiều tồn tại. Hai điều kiện `CHECK (so_tien > 0)` và `CHECK (trang_thai IN ('SUCCESS', 'PENDING', 'FAILED'))` bổ sung kiểm soát tại đích đối với số tiền không dương và trạng thái ngoài tập cho phép.
 
 ### 3.4.4. Bảng vận hành
 
-`etl_batch` lưu `batch_id`, `run_mode` (`FULL`, `DRY_RUN`, `INCREMENTAL`), `status` (`RUNNING`, `SUCCESS`, `FAILED`), `source_file_hash`, thời điểm bắt đầu và kết thúc, các bộ đếm `extracted`, `valid`, `rejected`, `inserted`, `updated`, `skipped` và `error_message`.
+Dấu vết của lần chạy được lưu trong `etl_batch`: `batch_id`, chế độ `run_mode` (`FULL`, `DRY_RUN`, `INCREMENTAL`), trạng thái `status` (`RUNNING`, `SUCCESS`, `FAILED`) và `source_file_hash`. Thời điểm bắt đầu, kết thúc, các bộ đếm `extracted`, `valid`, `rejected`, `inserted`, `updated`, `skipped` cùng `error_message` cho phép đối chiếu diễn biến batch với kết quả dữ liệu.
 
-`etl_reject` lưu `reject_id`, `batch_id`, `source`, `row_no`, `raw_record`, `rule_code`, `reason`, `disposition` và `created_at`. `etl_watermark` lưu `source_name`, `watermark_at`, `last_batch_id` và `updated_at`, mỗi nguồn một dòng.
+Mỗi reject có `reject_id`, `batch_id`, `source`, `row_no`, `raw_record`, `rule_code`, `reason`, `disposition` và `created_at` trong `etl_reject`. Đối với tiến độ trích xuất, `etl_watermark` giữ `source_name`, `watermark_at`, `last_batch_id` và `updated_at`, với mỗi nguồn một dòng.
 
 ### 3.4.5. Vì sao chọn mô hình này
 
-Ba phương án đã được cân nhắc. Phương án một bảng phẳng đơn giản nhưng lặp thông tin sinh viên và không hỗ trợ SCD2. Phương án hình sao với SCD1 gọn nhưng mất lịch sử, khiến báo cáo cũ bị tính lại theo lớp mới. Phương án hình sao với SCD2 phức tạp hơn nhưng trả lời được câu hỏi lịch sử, nên được chọn. Chi phí được kiểm soát bằng cách đặt điều kiện thời gian trong một hàm duy nhất, thêm chỉ mục phù hợp và giữ bảng sự kiện chỉ tham chiếu khóa thay thế.
+Nhóm cân nhắc ba phương án. Bảng phẳng đơn giản nhưng lặp thông tin sinh viên, không hỗ trợ SCD2. Hình sao với SCD1 gọn nhưng mất lịch sử, khiến báo cáo cũ bị tính lại theo lớp mới. Hình sao với SCD2 phức tạp hơn song trả lời được câu hỏi lịch sử, nên được chọn. Nhóm giới hạn chi phí bằng cách tập trung điều kiện thời gian trong một hàm, thêm chỉ mục phù hợp và để bảng sự kiện chỉ tham chiếu khóa thay thế.
 
-## 3.5. Ánh xạ nguồn — đích
+## 3.5. Ánh xạ nguồn - đích
 
 **Bảng 3.5: Ánh xạ `stg_sinh_vien` sang `dim_sinh_vien`**
 
@@ -392,19 +392,19 @@ Ba phương án đã được cân nhắc. Phương án một bảng phẳng đ�
 | `trang_thai_raw` | `trang_thai` | Chữ hoa; chỉ `SUCCESS`, `PENDING`, `FAILED` | `INVALID_STATUS` |
 | `updated_at_raw` | `source_updated_at` | Như sinh viên | `INVALID_DATE` |
 
-Thứ tự kiểm tra thanh toán có ý nghĩa: mã sinh viên được kiểm tra định dạng trước, sau đó mới kiểm tra tồn tại. Nếu làm ngược lại, mã sai định dạng sẽ bị báo `ORPHAN_STUDENT` thay vì `INVALID_STUDENT_ID`, làm mất thông tin chẩn đoán.
+Định dạng mã sinh viên phải được kiểm tra trước khi kiểm tra sự tồn tại của sinh viên trong luồng thanh toán. Làm ngược thứ tự có thể khiến mã sai định dạng bị gán `ORPHAN_STUDENT` thay cho `INVALID_STUDENT_ID`. Nhóm giữ sự phân biệt này để lỗi định danh không bị lẫn với lỗi tham chiếu nghiệp vụ.
 
 ## 3.6. Quy tắc chuẩn hóa
 
-**Nhóm chuỗi:** cắt khoảng trắng, gộp khoảng trắng, loại ký tự điều khiển, giới hạn độ dài; mã chuyển chữ hoa và bỏ ký tự phân cách; email chuyển chữ thường.
+**Nhóm chuỗi:** dữ liệu được cắt và gộp khoảng trắng, loại ký tự điều khiển, kiểm tra giới hạn độ dài. Mã chuyển sang chữ hoa và bỏ ký tự phân cách; email chuyển sang chữ thường.
 
-**Nhóm ngày:** chấp nhận `%d/%m/%Y`, `%Y-%m-%d`, `%d-%m-%Y`; giá trị chỉ có ngày hiểu là 00:00:00; ngày không tồn tại bị loại với `INVALID_DATE`; ngày tương lai bị loại với `FUTURE_DATE`.
+**Nhóm ngày:** ba định dạng được chấp nhận là `%d/%m/%Y`, `%Y-%m-%d`, `%d-%m-%Y`. Giá trị chỉ có ngày được hiểu tại 00:00:00. Ngày không tồn tại sinh `INVALID_DATE`, còn ngày ở tương lai sinh `FUTURE_DATE`; cả hai đều bị loại.
 
-**Nhóm số:** bỏ dấu phân cách hàng nghìn và khoảng trắng; chỉ chấp nhận chữ số; giá trị phải lớn hơn 0 và không vượt 1 tỷ.
+**Nhóm số:** sau khi bỏ dấu phân cách hàng nghìn và khoảng trắng, đầu vào phải chỉ gồm chữ số. Giá trị được chấp nhận khi lớn hơn 0 và không vượt 1 tỷ.
 
-**Nhóm tập giá trị:** học kỳ khớp `^\d{4}-HK[12]$`; trạng thái thuộc `SUCCESS`, `PENDING`, `FAILED`. Giá trị khác bị loại, không tự động ánh xạ sang giá trị gần nhất, vì ánh xạ tự động có thể che giấu lỗi nghiệp vụ.
+**Nhóm tập giá trị:** học kỳ phải khớp `^\d{4}-HK[12]$`, trạng thái phải thuộc `SUCCESS`, `PENDING`, `FAILED`. Nhóm loại giá trị ngoài tập thay vì tự ánh xạ sang giá trị gần nhất, bởi việc suy đoán có thể che giấu lỗi nghiệp vụ.
 
-Chuẩn hóa phải có tính tất định: cùng đầu vào luôn cho cùng đầu ra, không phụ thuộc thời điểm chạy hay thứ tự dòng. Điều này được kiểm chứng bằng kiểm thử đơn vị và bằng so sánh kết quả hai lần chạy.
+Tính tất định là yêu cầu của các phép chuẩn hóa: cùng đầu vào phải cho cùng đầu ra, không phụ thuộc thời điểm chạy hoặc thứ tự dòng. Kiểm thử đơn vị và đối chiếu hai lần chạy được dùng để kiểm chứng yêu cầu này.
 
 ## 3.7. Bảng mã lỗi
 
@@ -433,7 +433,7 @@ Chuẩn hóa phải có tính tất định: cùng đầu vào luôn cho cùng �
 | `UNKNOWN_ERROR` | Fail | Lỗi không phân loại được | Dừng batch |
 | `INVALID_EMAIL` | Warning | Email sai định dạng | Giữ dòng, email NULL |
 
-Bảng đầy đủ kèm tầng sở hữu ở Phụ lục B.
+Phụ lục B trình bày bảng mã đầy đủ, kèm tầng chịu trách nhiệm phát sinh từng lỗi.
 
 ## 3.8. Thiết kế batch và tính lặp lại
 
@@ -441,19 +441,19 @@ Bảng đầy đủ kèm tầng sở hữu ở Phụ lục B.
 
 ![Hình 3.3: Vòng đời trạng thái của một batch](figures/fig-3-3.png)
 
-Batch bắt đầu ở `RUNNING`, chuyển sang `SUCCESS` khi mọi bước hoàn tất hoặc `FAILED` khi có lỗi không phục hồi. Không có trạng thái trung gian, nhờ đó truy vấn trạng thái đơn giản và không mơ hồ.
+Một batch được khởi tạo ở `RUNNING`; khi các bước hoàn tất, trạng thái chuyển thành `SUCCESS`, còn lỗi không phục hồi dẫn đến `FAILED`. Nhóm không đưa thêm trạng thái trung gian, nhằm giữ cách diễn giải kết quả truy vấn trạng thái rõ ràng.
 
-Tính lặp lại được bảo vệ ở ba mức. **Mức khóa nghiệp vụ:** mỗi bảng đích có ràng buộc duy nhất trên khóa nghiệp vụ đã chuẩn hóa, nên `sv-001` và `SV001` được coi là cùng một sinh viên. **Mức upsert theo thời điểm nguồn:** nếu bản ghi đến cũ hơn hoặc bằng, bỏ qua và ghi `STALE_RECORD`; nếu mới hơn nhưng thuộc tính không đổi, bỏ qua không ghi reject; nếu mới hơn và thuộc tính đổi, tạo phiên bản SCD2 mới. **Mức không xóa toàn bộ:** quy trình không dùng `TRUNCATE` hay `DELETE` trên bảng đích, nên lần chạy lỗi không làm mất dữ liệu đã nạp.
+Ba mức bảo vệ phối hợp để duy trì tính lặp lại. **Mức khóa nghiệp vụ** dùng ràng buộc duy nhất trên mã đã chuẩn hóa, nên `sv-001` và `SV001` cùng nhận diện một sinh viên. Ở **mức upsert theo thời điểm nguồn**, bản đến cũ hơn hoặc bằng bị bỏ qua và ghi `STALE_RECORD`; bản mới hơn nhưng thuộc tính không đổi được bỏ qua không ghi reject; mới hơn và đổi thuộc tính thì tạo phiên bản SCD2. **Mức không xóa toàn bộ** tránh dùng `TRUNCATE` hay `DELETE` trên bảng đích, để lần chạy lỗi không xóa dữ liệu đã nạp.
 
-Ba chế độ chạy: `FULL` đọc toàn bộ nguồn; `INCREMENTAL` đọc phần mới hơn watermark trừ cửa sổ chồng lấn; `DRY_RUN` trích xuất và biến đổi, ghi artifact và reject nhưng không nạp chiều và sự kiện.
+Chế độ `FULL` đọc toàn bộ nguồn, còn `INCREMENTAL` chỉ đọc phần mới hơn watermark sau khi trừ cửa sổ chồng lấn. `DRY_RUN` dừng ở trích xuất và biến đổi: artifact và reject vẫn được ghi, nhưng chiều và sự kiện không được nạp. Ba chế độ có cùng quy tắc xử lý dữ liệu trong phạm vi các bước được thực hiện.
 
 ## 3.9. Kiểm chứng, kiểm tra môi trường và dọn dẹp
 
-**Kiểm chứng sau nạp** gồm năm kiểm tra độc lập với logic nạp: đếm sự kiện mồ côi; đối soát số dòng sự kiện với số dòng hợp lệ; đếm khóa nghiệp vụ có nhiều hơn một phiên bản mở; so sánh checksum SHA-256 trên `ma_giao_dich`, `ma_sv`, `so_tien` với baseline; kiểm tra mọi `ma_sv` trong sự kiện đều có phiên bản chiều. Năm kiểm tra này chạy trên dữ liệu thật và có thể phát hiện lỗi mà kiểm thử đơn vị bỏ qua.
+**Kiểm chứng sau nạp** thực hiện năm phép kiểm tra độc lập với logic nạp. Quy trình đếm sự kiện mồ côi, đối soát số dòng sự kiện với số dòng hợp lệ và đếm khóa nghiệp vụ có nhiều hơn một phiên bản mở. Checksum SHA-256 trên `ma_giao_dich`, `ma_sv`, `so_tien` được so với baseline; đồng thời, mọi `ma_sv` trong sự kiện phải có phiên bản chiều. Các kiểm tra trên dữ liệu thật có thể phát hiện sai lệch mà kiểm thử đơn vị chưa bộc lộ.
 
-**Kiểm tra môi trường** gồm bảy mục: cấu hình đủ và đúng kiểu; kết nối MySQL 8.0 trở lên; hai lược đồ tồn tại; bảng và cột cần thiết tồn tại; quyền đọc nguồn và ghi đích; dung lượng đĩa; thư mục artifact ghi được. Kết quả có dạng văn bản và JSON, không in mật khẩu.
+**Kiểm tra môi trường** bao gồm bảy mục: cấu hình đủ và đúng kiểu, kết nối MySQL 8.0 trở lên, sự tồn tại của hai lược đồ, các bảng và cột cần thiết, quyền đọc nguồn và ghi đích, dung lượng đĩa, khả năng ghi thư mục artifact. Người vận hành có thể đọc kết quả dạng văn bản hoặc JSON; mật khẩu không được in ra.
 
-**Dọn dẹp** giữ N batch kết thúc gần nhất (mặc định 10), xóa staging và artifact của batch cũ, bảo vệ batch `RUNNING`. Lệnh mặc định chỉ liệt kê; muốn xóa thật phải truyền cờ xác nhận.
+**Dọn dẹp** giữ N batch đã kết thúc gần nhất, mặc định 10, và bảo vệ batch `RUNNING`. Staging cùng artifact của batch cũ là đối tượng bị xóa. Khi chưa truyền cờ xác nhận, lệnh chỉ liệt kê nội dung dự kiến dọn.
 
 
 
@@ -461,7 +461,7 @@ Ba chế độ chạy: `FULL` đọc toàn bộ nguồn; `INCREMENTAL` đọc ph
 
 ## 4.1. Bản đồ module
 
-Mã nguồn được chia thành các module nhỏ, mỗi module một trách nhiệm, cho phép kiểm thử từng phần mà không cần dựng toàn bộ quy trình.
+Mỗi module được giao một trách nhiệm hẹp để nhóm có thể kiểm thử từng phần mà chưa cần dựng toàn bộ quy trình. Bảng dưới đây cho thấy cách phân chia đó trong mã nguồn.
 
 **Bảng 4.1: Bản đồ module**
 
@@ -486,11 +486,11 @@ Mã nguồn được chia thành các module nhỏ, mỗi module một trách nh
 | `etl/pipeline.py` | Điều phối toàn bộ quy trình |
 | `etl/models.py`, `etl/errors.py` | Kiểu dữ liệu và phân loại lỗi |
 
-Tách `rules.py` khỏi `transform.py` cho phép kiểm thử quy tắc mà không cần bản ghi đầy đủ; tách `retry.py` khỏi `db.py` cho phép kiểm thử chính sách thử lại bằng hàm giả.
+Ranh giới giữa `rules.py` và `transform.py` cho phép kiểm tra một quy tắc mà không phải tạo bản ghi đầy đủ. Tương tự, chính sách thử lại trong `retry.py` có thể được kiểm thử bằng hàm giả, tách khỏi quản lý kết nối ở `db.py`. Nhóm chọn các ranh giới này dựa trên nhu cầu kiểm chứng hành vi độc lập.
 
 ## 4.2. Giao diện dòng lệnh
 
-Quy trình chạy bằng `python -m etl`. Các lệnh chính:
+Điểm vào thống nhất là `python -m etl`. Bảng sau tập hợp các lệnh chính và tham số thường dùng:
 
 **Bảng 4.2: Các lệnh CLI**
 
@@ -503,7 +503,7 @@ Quy trình chạy bằng `python -m etl`. Các lệnh chính:
 | `trace` | Truy vết sinh viên hoặc giao dịch | `--ma-sv`, `--ma-giao-dich` |
 | `retention` | Dọn batch cũ | `--keep`, `--dry-run` |
 
-Mỗi lệnh trả mã thoát 0 khi thành công và khác 0 khi thất bại, nhờ đó kịch bản nghiệm thu phân biệt được "batch thất bại đúng thiết kế" với "lệnh bị lỗi". Ví dụ:
+Mã thoát 0 biểu thị lệnh thành công, còn giá trị khác 0 biểu thị thất bại. Khi đọc kết quả nghiệm thu, cần đặt mã thoát cạnh trạng thái batch để phân biệt "batch thất bại đúng thiết kế" với "lệnh bị lỗi". Hai ví dụ sử dụng:
 
 ```bash
 python -m etl run --config config/etl.yaml --mode full
@@ -512,7 +512,7 @@ python -m etl doctor --config config/etl.yaml
 
 ## 4.3. Cấu hình
 
-Cấu hình đọc từ YAML, sau đó ghi đè bằng biến môi trường. Thứ tự ưu tiên là giá trị mặc định trong mã, giá trị trong YAML, giá trị trong biến môi trường, cho phép cùng một tệp cấu hình chạy trên nhiều môi trường.
+Giá trị cấu hình được lấy theo thứ tự ưu tiên tăng dần: mặc định trong mã, YAML, rồi biến môi trường. Như vậy, biến môi trường có thể ghi đè YAML mà không cần sửa tệp cấu hình khi chuyển môi trường chạy.
 
 **Bảng 4.3: Các nhóm cấu hình chính**
 
@@ -527,17 +527,17 @@ Cấu hình đọc từ YAML, sau đó ghi đè bằng biến môi trường. Th
 | Kiểm chứng | `verify.enabled` | Bật kiểm chứng sau nạp |
 | Ghi log | `logging.level`, `logging.file` | Mức log và tệp log |
 
-Mật khẩu không đặt trong YAML mà đọc từ `SOURCE_PASSWORD`, `TARGET_PASSWORD` hoặc tệp được trỏ bởi biến môi trường. Lệnh `doctor` kiểm tra sự hiện diện của các biến này mà không in giá trị.
+Đối với mật khẩu, nhóm dùng `SOURCE_PASSWORD`, `TARGET_PASSWORD` hoặc tệp được trỏ bởi biến môi trường thay vì ghi vào YAML. Lệnh `doctor` chỉ kiểm tra sự hiện diện của các biến cần thiết, không in giá trị của chúng.
 
 ## 4.4. Giao dịch và cuộn lại
 
-Quy trình phân biệt hai loại ghi. **Ghi vận hành** gồm `etl_batch`, `etl_reject` và artifact, dùng kết nối riêng với chế độ tự cam kết để thông tin lỗi tồn tại kể cả khi giao dịch nạp thất bại. **Ghi dữ liệu phân tích** gồm `dim_sinh_vien` và `fact_thanh_toan`, thực hiện trong cùng một giao dịch theo thứ tự chiều trước, sự kiện sau; nếu bảng sự kiện lỗi, chiều cũng bị cuộn lại.
+Nhóm tách hai loại ghi theo yêu cầu phục hồi. **Ghi vận hành** gồm `etl_batch`, `etl_reject` và artifact; phần ghi cơ sở dữ liệu dùng kết nối tự cam kết riêng để giữ dấu vết khi nạp lỗi. **Ghi dữ liệu phân tích** gồm `dim_sinh_vien` và `fact_thanh_toan` trong cùng giao dịch, chiều trước, sự kiện sau. Nếu nạp sự kiện lỗi, thay đổi ở chiều cũng cuộn lại. Thiết kế đặt tính nguyên tử của kho cạnh yêu cầu giữ bằng chứng sự cố.
 
-Trong cùng giao dịch, quy trình đóng phiên bản cũ trước rồi mới chèn phiên bản mới. Nếu làm ngược lại, ràng buộc "một phiên bản mở" sẽ bị vi phạm tạm thời và cơ sở dữ liệu có thể từ chối câu lệnh. Trường hợp batch lỗi giữa chừng được kiểm chứng bằng chế độ `mid_load`; kết quả ở Chương 5 cho thấy số dòng chiều và sự kiện không đổi.
+Trong giao dịch nạp, phiên bản cũ được đóng trước khi phiên bản mới được chèn. Đảo thứ tự có thể tạm thời vi phạm điều kiện "một phiên bản mở" và khiến cơ sở dữ liệu từ chối câu lệnh. Nhóm dùng chế độ `mid_load` để kiểm chứng lỗi giữa chừng; kết quả tại Chương 5 ghi nhận số dòng chiều và sự kiện không đổi sau cuộn lại.
 
 ## 4.5. Nạp theo lô với `executemany`
 
-Gọi một câu lệnh chèn cho mỗi dòng tạo chi phí lớn: mỗi lần là một vòng trao đổi qua mạng, một lần phân tích câu lệnh và một lần ghi log. Quy trình dùng `executemany` theo lô 1.000 dòng:
+Chèn từng dòng có thể làm chi phí trao đổi mạng, phân tích câu lệnh và ghi log lặp lại nhiều lần. Nhóm sử dụng `executemany` với lô 1.000 dòng để giảm chi phí này:
 
 ```python
 _BATCH_SIZE = 1000
@@ -549,26 +549,26 @@ def _executemany_chunks(cursor, sql, rows, chunk_size=_BATCH_SIZE):
         cursor.executemany(sql, chunk)
 ```
 
-Kích thước lô cân nhắc giữa số vòng trao đổi, bộ nhớ và thời gian giữ khóa. Với dữ liệu mẫu 10.000 dòng, lô 1.000 cho thông lượng nạp gần 9.000 dòng/giây (Chương 5). `executemany` không tự chia nhỏ câu lệnh; nếu một lô vi phạm ràng buộc, toàn bộ lô bị từ chối và giao dịch cuộn lại. Với dữ liệu đã qua kiểm tra, trường hợp này là bất thường và cần điều tra.
+Kích thước lô là điểm cân bằng giữa số vòng trao đổi, nhu cầu bộ nhớ và thời gian giữ khóa. Phép đo với dữ liệu mẫu 10.000 dòng cho thấy lô 1.000 đạt thông lượng nạp gần 9.000 dòng/giây (Chương 5). `executemany` không tự chia nhỏ câu lệnh; một lô vi phạm ràng buộc sẽ bị từ chối và giao dịch cuộn lại. Vì dữ liệu đã được kiểm tra trước nạp, nhóm xem tình huống đó là bất thường cần điều tra, thay vì tiếp tục bỏ qua lỗi.
 
 ## 4.6. Thuật toán SCD Type 2
 
 ### 4.6.1. Các bước xử lý
 
-Với mỗi sinh viên, thuật toán thực hiện:
+Thuật toán xét từng sinh viên theo trình tự sau:
 
-1. Chuẩn hóa mã và tìm toàn bộ lịch sử phiên bản của mã đó.
-2. Nếu chưa có, chèn phiên bản 1 với `valid_from` bằng `source_updated_at` (hoặc thời điểm nạp nếu nguồn không có), `valid_to = NULL`, `is_current = 1`, `version = 1`.
-3. Nếu đã có, so sánh `source_updated_at` với phiên bản đang mở.
-4. Nếu thời điểm đến nhỏ hơn hoặc bằng, bỏ qua và ghi `STALE_RECORD`.
-5. Nếu mới hơn nhưng thuộc tính không đổi, bỏ qua không ghi reject.
-6. Nếu mới hơn và có thuộc tính đổi, đóng phiên bản đang mở bằng `valid_to` là thời điểm chuyển tiếp và `is_current = 0`, sau đó chèn phiên bản mới với `version` tăng một, `valid_from` là thời điểm chuyển tiếp, `valid_to = NULL`, `is_current = 1`.
+1. Mã được chuẩn hóa trước khi truy tìm toàn bộ lịch sử phiên bản tương ứng.
+2. Với mã chưa tồn tại, chèn phiên bản 1; `valid_from` lấy từ `source_updated_at`, hoặc thời điểm nạp nếu nguồn không có. Các giá trị còn lại là `valid_to = NULL`, `is_current = 1`, `version = 1`.
+3. Với mã đã có lịch sử, đối chiếu `source_updated_at` của bản đến với phiên bản đang mở.
+4. Thời điểm đến nhỏ hơn hoặc bằng dẫn đến bỏ qua bản ghi và ghi `STALE_RECORD`.
+5. Bản đến mới hơn nhưng không đổi thuộc tính được bỏ qua mà không ghi reject.
+6. Khi bản mới hơn có thuộc tính thay đổi, đóng phiên bản đang mở bằng `valid_to` tại thời điểm chuyển tiếp và `is_current = 0`. Sau đó chèn phiên bản mới với `version` tăng một, `valid_from` tại thời điểm chuyển tiếp, `valid_to = NULL`, `is_current = 1`.
 
-Thời điểm chuyển tiếp lấy bằng `source_updated_at` của bản ghi đến. Nếu giá trị này nhỏ hơn hoặc bằng `valid_from` của phiên bản đang mở, thuật toán cộng thêm một microsecond để khoảng hiệu lực luôn dương. Trường hợp này xảy ra khi nguồn có hai bản ghi trong cùng một microsecond hoặc khi đồng hồ nguồn bị lùi.
+Thông thường, `source_updated_at` của bản ghi đến được dùng làm thời điểm chuyển tiếp. Nếu mốc này nhỏ hơn hoặc bằng `valid_from` của bản đang mở, thuật toán cộng một microsecond để giữ khoảng hiệu lực dương. Tình huống cần xử lý này có thể xuất hiện khi hai bản ghi nguồn cùng một microsecond hoặc đồng hồ nguồn lùi.
 
 ### 4.6.2. Minh họa
 
-Giả sử `SV001` có phiên bản 1 với `valid_from = 2025-01-11 08:00:00`, `valid_to = NULL`, `is_current = 1`. Nguồn cập nhật họ tên tại `2025-07-01 09:00:00`. Sau khi nạp, chiều có hai dòng:
+Xét `SV001` ở phiên bản 1: `valid_from = 2025-01-11 08:00:00`, `valid_to = NULL`, `is_current = 1`. Khi họ tên ở nguồn được cập nhật tại `2025-07-01 09:00:00`, lần nạp tiếp theo tạo trạng thái hai dòng như dưới đây:
 
 **Bảng 4.4: Kết quả SCD2 sau một lần cập nhật**
 
@@ -581,17 +581,17 @@ Giả sử `SV001` có phiên bản 1 với `valid_from = 2025-01-11 08:00:00`, 
 
 ![Hình 4.1: Dòng thời gian hiệu lực của hai phiên bản SCD2](figures/fig-4-1.png)
 
-Đây là kết quả thật của một lần chạy được báo cáo ở Chương 5. `student_sk` của phiên bản mới là 52 vì khóa thay thế là số tự tăng toàn bảng và các sinh viên khác đã được chèn trước đó; khóa thay thế không cần liên tục theo khóa nghiệp vụ, chỉ cần duy nhất.
+Ví dụ lấy từ lần chạy thực tế trình bày tại Chương 5. Phiên bản mới nhận `student_sk` bằng 52 vì số tự tăng được cấp trên toàn bảng, sau các dòng sinh viên đã chèn trước đó. Khóa thay thế cần duy nhất, không cần liên tục trong lịch sử của từng khóa nghiệp vụ.
 
 ### 4.6.3. Chọn phiên bản cho bảng sự kiện
 
-Quy trình chọn phiên bản có khoảng hiệu lực chứa ngày giao dịch tại 00:00:00. Nếu không có, chọn phiên bản sớm nhất khi giao dịch xảy ra trước phiên bản đầu tiên, hoặc phiên bản muộn nhất khi giao dịch xảy ra sau phiên bản cuối cùng. Hai trường hợp dự phòng tránh việc giao dịch bị loại chỉ vì chiều chưa có lịch sử đầy đủ.
+Để gán khóa chiều cho sự kiện, quy trình tìm khoảng hiệu lực chứa ngày giao dịch tại 00:00:00. Nếu lịch sử chưa bao phủ ngày đó, phiên bản sớm nhất được dùng cho giao dịch trước phiên bản đầu tiên; phiên bản muộn nhất được dùng cho giao dịch sau phiên bản cuối cùng. Hai quy tắc dự phòng này giữ giao dịch khỏi bị loại chỉ vì lịch sử chiều chưa đầy đủ.
 
-Dùng ngày giao dịch thay vì thời điểm nạp là quyết định quan trọng: nếu dùng thời điểm nạp, mọi giao dịch cũ sẽ trỏ đến phiên bản mới nhất và làm mất ý nghĩa của SCD2.
+Nhóm chọn ngày giao dịch làm căn cứ gán phiên bản. Nếu thay bằng thời điểm nạp, giao dịch cũ sẽ cùng trỏ đến phiên bản mới nhất, làm mất ý nghĩa lưu lịch sử của SCD2. Đây là sự khác biệt giữa thời điểm nghiệp vụ xảy ra và thời điểm quy trình xử lý dữ liệu.
 
 ## 4.7. Khóa tương tranh và thử lại
 
-Khóa được lấy trước khi tạo batch và giải phóng trong khối `finally`:
+Trước khi tạo batch, quy trình lấy khóa; việc giải phóng được đặt trong khối `finally`:
 
 ```python
 class RunLock:
@@ -612,32 +612,32 @@ class RunLock:
             self._conn.close()
 ```
 
-Khóa tư vấn gắn với phiên kết nối; nếu tiến trình bị kill hoặc kết nối đứt, máy chủ tự giải phóng, tránh trạng thái treo như khóa dựa trên bảng. Khi không lấy được khóa, quy trình vẫn ghi một dòng batch `FAILED` bằng kết nối riêng.
+Theo cơ chế khóa tư vấn MySQL [4], khóa thuộc về phiên kết nối. Nếu tiến trình bị kết thúc cưỡng bức hoặc kết nối đứt, máy chủ tự giải phóng khóa, tránh trạng thái treo có thể gặp khi dùng khóa dựa trên bảng. Không lấy được khóa vẫn để lại một dòng batch `FAILED`, được ghi qua kết nối riêng.
 
-Chỉ bốn mã lỗi được thử lại: `1205` (khóa chờ quá hạn), `1213` (deadlock), `2006` và `2013` (mất kết nối). Thời gian chờ:
+Chính sách thử lại chỉ nhận bốn mã: `1205` cho khóa chờ quá hạn, `1213` cho deadlock, `2006` và `2013` cho mất kết nối. Thời gian chờ được tính như sau:
 
 ```text
 cap   = min(max_delay, base_delay * 2^(n-1))
 delay = ngẫu nhiên trong khoảng [cap/2, cap]
 ```
 
-Nhiễu ngẫu nhiên tránh nhiều tiến trình cùng thử lại, làm tái diễn deadlock. Số lần thử mặc định là ba; hết lượt thì ném `RetryExhaustedError`. Thử lại không thay thế việc sửa lỗi: nếu batch lỗi vì dữ liệu sai, thử lại chỉ làm chậm thất bại.
+Nhiễu ngẫu nhiên làm giảm khả năng nhiều tiến trình thử lại cùng lúc và tái diễn deadlock. Mặc định có ba lần thử; hết lượt sẽ ném `RetryExhaustedError`. Giới hạn này cũng phân biệt lỗi tạm thời với lỗi dữ liệu: thử lại một batch có dữ liệu sai chỉ có thể kéo dài thời gian trước khi thất bại.
 
 ## 4.8. Kiểm chứng sau nạp
 
-Lệnh `verify` chạy năm kiểm tra đã mô tả ở Chương 3. Điểm đáng chú ý là checksum: khi nạp, quy trình tính SHA-256 trên chuỗi `ma_giao_dich`, `ma_sv`, `so_tien` của toàn bộ sự kiện thuộc batch và ghi vào `verify_baseline.json`; khi kiểm chứng, tính lại và so sánh. Cách này phát hiện cả thay đổi nhỏ về số tiền hoặc mã giao dịch mà phép đếm số dòng không phát hiện.
+Năm kiểm tra của lệnh `verify` đã được mô tả tại Chương 3. Trong đó, checksum bổ sung khả năng phát hiện sai lệch mà phép đếm dòng có thể bỏ sót. Khi nạp, SHA-256 được tính trên chuỗi `ma_giao_dich`, `ma_sv`, `so_tien` của toàn bộ sự kiện thuộc batch và lưu trong `verify_baseline.json`. Kiểm chứng tính lại giá trị này để so sánh, nhờ đó có thể phát hiện thay đổi nhỏ ở số tiền hoặc mã giao dịch.
 
-Giới hạn của checksum là nó chỉ đúng khi dữ liệu không bị sửa có chủ ý sau khi nạp. Nếu người vận hành sửa trực tiếp bảng sự kiện, checksum báo lệch — hành vi mong muốn, vì kho đã bị thay đổi ngoài quy trình.
+Baseline chỉ còn phù hợp nếu dữ liệu không được sửa có chủ ý sau nạp. Một thao tác sửa trực tiếp bảng sự kiện sẽ làm checksum lệch; với thiết kế đang xét, cảnh báo ấy là kết quả mong đợi vì thay đổi đã xảy ra ngoài quy trình.
 
 ## 4.9. Tổ chức kiểm thử
 
-Bộ kiểm thử chia hai nhóm bằng pytest marker. **Kiểm thử thuần** không kết nối cơ sở dữ liệu, kiểm tra quy tắc chuẩn hóa, phân loại lỗi, tính điểm chất lượng, cấu hình, xử lý CSV và các hàm thuần. **Kiểm thử tích hợp** kết nối MySQL, kiểm tra nạp, SCD2, khóa, thử lại, watermark, kiểm chứng và các tình huống lỗi. Trên máy tham chiếu, nhóm thuần mất khoảng 34 giây, nhóm tích hợp khoảng 58 giây.
+Nhóm dùng cơ chế marker của pytest [5] để chia bộ kiểm thử thành hai phạm vi. **Kiểm thử thuần** xét quy tắc chuẩn hóa, phân loại lỗi, điểm chất lượng, cấu hình, xử lý CSV và các hàm thuần mà không kết nối cơ sở dữ liệu. **Kiểm thử tích hợp** cần MySQL để kiểm tra nạp, SCD2, khóa, thử lại, watermark, kiểm chứng và các tình huống lỗi. Thời gian trên máy tham chiếu lần lượt khoảng 34 giây cho nhóm thuần và 58 giây cho nhóm tích hợp.
 
-Kiểm thử tích hợp có thể làm hỏng dữ liệu dùng chung nếu chạy nhầm lược đồ, nên có ba lớp bảo vệ. **Lớp biến môi trường:** mọi kiểm thử truy cập cơ sở dữ liệu yêu cầu `ETL_TEST_ISOLATED=1`. **Lớp khóa cách ly:** bộ kiểm thử lấy khóa tư vấn `thhtck.pytest.isolation` để ngăn hai phiên chạy đồng thời. **Lớp giám sát kết nối:** một fixture thay thế hàm kết nối của `pymysql` để ghi lại mọi kết nối; nếu kiểm thử không được đánh dấu mà vẫn kết nối, fixture báo lỗi ngay. Cơ chế này gọi là "tripwire" vì phát hiện vi phạm thay vì để lọt.
+Kiểm thử tích hợp có ba lớp bảo vệ trước rủi ro chạy nhầm lược đồ. **Lớp biến môi trường** yêu cầu `ETL_TEST_ISOLATED=1` cho mọi kiểm thử truy cập cơ sở dữ liệu. **Lớp khóa cách ly** lấy khóa tư vấn `thhtck.pytest.isolation` để ngăn hai phiên chạy đồng thời. **Lớp giám sát kết nối** dùng fixture thay hàm kết nối `pymysql`, ghi lại mọi kết nối và báo lỗi ngay khi kiểm thử chưa được đánh dấu vẫn kết nối. Cơ chế phát hiện vi phạm này được gọi là "tripwire".
 
-Ngoài ba lớp trên, bộ kiểm thử chụp ảnh dữ liệu của các bảng đích và nguồn trước khi chạy, sau đó khôi phục, bảo đảm mỗi kiểm thử bắt đầu từ trạng thái xác định.
+Trước mỗi lần chạy, bộ kiểm thử còn chụp ảnh dữ liệu của bảng nguồn và đích rồi khôi phục sau đó. Cùng với ba lớp bảo vệ, việc khôi phục giúp mỗi kiểm thử bắt đầu từ trạng thái xác định.
 
-Kịch bản nghiệm thu T01–T16 là lớp kiểm chứng cuối cùng: chạy toàn bộ bộ kiểm thử, hai lần nạp sạch, ba tình huống lỗi, các lệnh truy vết và kiểm tra chất lượng. Kịch bản yêu cầu `ETL_TEST_ISOLATED=1` và từ chối chạy trên lược đồ không được đánh dấu.
+Lớp nghiệm thu cuối là kịch bản T01-T16: chạy toàn bộ bộ kiểm thử, thực hiện hai lần nạp sạch, ba tình huống lỗi và các lệnh truy vết, kiểm tra chất lượng. Kịch bản yêu cầu `ETL_TEST_ISOLATED=1`; lược đồ chưa được đánh dấu cách ly sẽ bị từ chối.
 
 
 
@@ -645,7 +645,7 @@ Kịch bản nghiệm thu T01–T16 là lớp kiểm chứng cuối cùng: chạ
 
 ## 5.1. Môi trường đo
 
-Số liệu trong chương này được tạo trên máy Windows 11, Python 3.12.7, MySQL 8.0 trong Docker, với mã nguồn của phiên bản đi kèm báo cáo. Hai lược đồ đo là `payment_rpt` và `edu_dw_rpt`, được dựng từ chính các tệp trong `sql/` và không liên quan đến lược đồ dùng chung `payment_db`, `edu_dw`.
+Các phép đo được thực hiện trên Windows 11, Python 3.12.7 và MySQL 8.0 trong Docker, với phiên bản mã nguồn tại thời điểm đo. Nhóm dựng `payment_rpt` và `edu_dw_rpt` từ các tệp trong `sql/` để làm hai lược đồ đo riêng. Quá trình này tách khỏi các lược đồ dùng chung `payment_db`, `edu_dw`.
 
 **Bảng 5.1: Thông tin môi trường đo**
 
@@ -658,7 +658,7 @@ Số liệu trong chương này được tạo trên máy Windows 11, Python 3.1
 | Số dòng nguồn | 60 sinh viên, 60 giao dịch |
 | Công cụ dựng lược đồ | `sql/source/01_schema.sql`, `02_seed.sql`; `sql/warehouse/01_schema.sql`, `02_incremental.sql`, `02_scd2.sql` |
 
-Dùng lược đồ tách biệt là yêu cầu bắt buộc: kịch bản nghiệm thu từ chối chạy nếu thiếu `ETL_TEST_ISOLATED`, và bộ kiểm thử tích hợp có cơ chế giám sát kết nối. Nhờ đó các con số dưới đây có thể tái lập mà không ảnh hưởng dữ liệu của người khác.
+Điều kiện cách ly được kiểm tra trước khi nghiệm thu: thiếu `ETL_TEST_ISOLATED` thì kịch bản từ chối chạy. Cơ chế giám sát kết nối trong kiểm thử tích hợp bổ sung một lớp phát hiện vi phạm. Các số liệu vì vậy được đặt trong môi trường có thể tái lập mà không tác động đến dữ liệu dùng chung.
 
 ## 5.2. Kết quả bộ kiểm thử tự động
 
@@ -670,11 +670,11 @@ Dùng lược đồ tách biệt là yêu cầu bắt buộc: kịch bản nghi�
 | Kiểm thử thuần | 317 passed, 1 skipped, 155 deselected | 34,17 giây | khoảng 36 giây |
 | Kiểm thử tích hợp | 140 passed, 15 skipped, 318 deselected | 57,77 giây | khoảng 60 giây |
 
-Tổng số kiểm thử thu thập là 473; không có kiểm thử nào thất bại. Mười sáu kiểm thử bị bỏ qua phụ thuộc môi trường hoặc tính năng không bật trong cấu hình đo, không được tính là đạt trong nghiệm thu. Nhóm thuần chiếm khoảng 67% số kiểm thử và chạy trong 34 giây, cho phép lặp lại nhanh; nhóm tích hợp kiểm tra các hành vi chỉ xuất hiện khi có cơ sở dữ liệu thật.
+Trong 473 kiểm thử thu thập, không có trường hợp thất bại. Mười sáu trường hợp bị bỏ qua do phụ thuộc môi trường hoặc tính năng chưa bật ở cấu hình đo; nhóm không xem chúng là đạt khi nghiệm thu. Khoảng 67% thuộc nhóm thuần và chạy trong 34 giây, thuận tiện cho việc lặp lại khi sửa logic. Nhóm tích hợp dành cho hành vi cần cơ sở dữ liệu thật mới có thể kiểm chứng.
 
-## 5.3. Kết quả nghiệm thu T01–T16
+## 5.3. Kết quả nghiệm thu T01-T16
 
-Kịch bản nghiệm thu chạy trên lược đồ tách biệt với cấu hình sinh tự động: 16 đạt, 0 thất bại, 0 bỏ qua, mã thoát 0, thời gian khoảng 100 giây.
+Với cấu hình sinh tự động trên lược đồ tách biệt, kịch bản nghiệm thu ghi nhận 16 đạt, 0 thất bại và 0 bỏ qua. Lệnh kết thúc bằng mã thoát 0 sau khoảng 100 giây.
 
 **Bảng 5.3: Kết quả nghiệm thu**
 
@@ -697,11 +697,11 @@ Kịch bản nghiệm thu chạy trên lược đồ tách biệt với cấu h�
 | T11 | Xu hướng chất lượng | Đạt | Bảng 5 dòng; cả hai mã batch của lần 1 và lần 2 đều xuất hiện |
 | T12 | Kiểm thử thay đổi lược đồ | Đạt | 7 passed trong 0,26 giây |
 
-Ba kịch bản lỗi chứng minh hành vi quan trọng nhất: thất bại nhưng không làm hỏng dữ liệu. T05 ghi batch `FAILED` và không nạp dòng nào, chứng minh lỗi kết nối được phát hiện trước khi giao dịch dữ liệu mở. T06 dừng với `INVALID_HEADER` và nêu rõ tiêu đề mong đợi so với tiêu đề nhận được; staging không đổi, nghĩa là dữ liệu sai không lọt vào tầng staging. T07 lỗi sau khi một phần dữ liệu đã được ghi, nhưng số dòng chiều và sự kiện không đổi, chứng minh giao dịch cuộn lại đúng.
+Ba kịch bản lỗi đều giữ nguyên dữ liệu phân tích. T05 ghi `FAILED`, không nạp dòng nào, cho thấy lỗi kết nối được phát hiện trước khi mở giao dịch dữ liệu. T06 dừng bằng `INVALID_HEADER`, nêu tiêu đề mong đợi và nhận được; staging không đổi. Với T07, lỗi sau khi đã ghi một phần dữ liệu vẫn không làm đổi số dòng chiều, sự kiện, phù hợp yêu cầu cuộn lại. Đây là bằng chứng cho các tình huống đã thử, chưa đủ suy rộng sang mọi sự cố.
 
 ## 5.4. Một batch thật và các số đếm
 
-Lần chạy sạch đầu tiên tạo batch `09f1e0f0-6566-49c1-9659-ce660432c9b6`, dùng làm ví dụ xuyên suốt báo cáo.
+Batch `09f1e0f0-6566-49c1-9659-ce660432c9b6` được tạo ở lần nạp sạch đầu tiên. Nhóm dùng lần chạy này làm ví dụ đối chiếu xuyên suốt báo cáo.
 
 **Bảng 5.4: Số đếm của batch `09f1e0f0-6566-49c1-9659-ce660432c9b6`**
 
@@ -714,13 +714,13 @@ Lần chạy sạch đầu tiên tạo batch `09f1e0f0-6566-49c1-9659-ce660432c9
 | Số dòng cập nhật | 0 | 0 | 0 |
 | Số dòng bỏ qua | 0 | 0 | 0 |
 
-Batch kết thúc `SUCCESS`. Số dòng staging sau batch là 120 cho mỗi nguồn, khớp số dòng đọc; số dòng chiều là 51 và sự kiện là 47, khớp số dòng hợp lệ. Cần lưu ý "inserted=98" trong `etl_batch` là tổng của 51 dòng chiều và 47 dòng sự kiện, không phải số dòng của một bảng vật lý.
+Trạng thái kết thúc là `SUCCESS`. Tổng số dòng đưa vào staging từ hai nguồn trong batch là 120, tương ứng số dòng đã đọc; số dòng chiều là 51, số dòng sự kiện là 47, phù hợp số bản ghi hợp lệ. Bộ đếm "inserted=98" trong `etl_batch` cộng 51 dòng chiều với 47 dòng sự kiện. Không nên diễn giải bộ đếm đó thành số dòng của một bảng vật lý.
 
 ### 5.4.1. Lần chạy thứ hai và tính lặp lại
 
-Lần chạy thứ hai tạo batch `c37b216a-742d-45d6-a5e5-0e607f9d9037` với inserted=0, updated=0, skipped=98; số dòng chiều và sự kiện không đổi. Tuy nhiên `etl_batch` ghi `rejected=120`, không phải 22. Sự khác biệt cần được giải thích để không bị hiểu là lỗi.
+Ở lần chạy thứ hai, batch `c37b216a-742d-45d6-a5e5-0e607f9d9037` có inserted=0, updated=0, skipped=98 và không thay đổi số dòng chiều, sự kiện. Dù vậy, `etl_batch` ghi `rejected=120`, khác 22 reject của biến đổi. Chênh lệch này bắt nguồn từ phạm vi đếm, cần được phân biệt trước khi kết luận có lỗi đối soát.
 
-Trong lần chạy thứ hai, 98 bản ghi đến đều đã tồn tại với cùng `source_updated_at`. Quy trình không ghi đè mà ghi mỗi bản ghi một dòng `STALE_RECORD` vào `etl_reject`. Vì vậy tổng reject là 22 reject biến đổi cộng 98 stale bằng 120. Ba nguồn số liệu — `etl_batch.rejected`, số dòng `etl_reject`, số dòng `rejects.csv` — đều bằng 120. Riêng `counts.json` giữ 22 vì tệp này chỉ đếm reject ở giai đoạn biến đổi, theo đúng hợp đồng artifact.
+Cả 98 bản ghi đến ở lần chạy thứ hai đều đã tồn tại với cùng `source_updated_at`. Thay vì ghi đè, mỗi bản ghi được ghi nhận bằng một dòng `STALE_RECORD` trong `etl_reject`. Tổng reject do đó gồm 22 reject biến đổi và 98 stale, bằng 120. Đối chiếu `etl_batch.rejected`, số dòng `etl_reject` và số dòng `rejects.csv` đều cho 120. Riêng `counts.json` vẫn là 22, vì hợp đồng artifact quy định tệp này chỉ đếm reject ở bước biến đổi.
 
 **Bảng 5.5: Đối soát artifact của lần chạy thứ hai**
 
@@ -735,7 +735,7 @@ Trong lần chạy thứ hai, 98 bản ghi đến đều đã tồn tại với 
 | Batch = `etl_reject` = `rejects.csv` | Có |
 | `etl_reject` stale = DQ stale | Có |
 
-Sự khớp nhau của ba nguồn là bằng chứng reject không bị thất lạc giữa các tầng — một trong những điểm dễ sai nhất khi thiết kế ETL, vì reject có thể phát sinh ở cả giai đoạn biến đổi và giai đoạn nạp.
+Ba nguồn đếm khớp nhau cho thấy reject đã được chuyển đủ giữa các tầng trong lần chạy này. Nhóm coi đây là điểm cần kiểm chứng riêng: reject có thể phát sinh khi biến đổi lẫn khi nạp, nên đối soát chỉ một giai đoạn có thể bỏ sót phần còn lại.
 
 ## 5.5. Điểm chất lượng dữ liệu
 
@@ -753,9 +753,9 @@ Sự khớp nhau của ba nguồn là bằng chứng reject không bị thất l
 
 ![Hình 5.1: Điểm chất lượng dữ liệu theo năm chiều](figures/fig-5-1.png)
 
-Độ hợp lệ thấp nhất vì dữ liệu mẫu được thiết kế có chủ đích chứa nhiều lỗi. Trong hệ thống thật, con số này cần theo dõi theo thời gian: nếu giảm đột ngột, có thể nguồn đã đổi định dạng hoặc quy trình nhập liệu có vấn đề.
+Độ hợp lệ có giá trị thấp nhất, phù hợp với việc dữ liệu mẫu chủ động chứa nhiều lỗi. Nếu áp dụng theo dõi trên hệ thống thật, cần đọc chỉ báo này theo thời gian. Một mức giảm đột ngột có thể gợi ý thay đổi định dạng nguồn hoặc vấn đề ở khâu nhập liệu, thay vì tự nó xác định nguyên nhân.
 
-Chính sách ngưỡng trong lần chạy này là `warn`. Chiều `validity` vi phạm ngưỡng nhưng batch vẫn tiếp tục và vi phạm được ghi trong báo cáo. Nếu chính sách là `fail`, quy trình dừng trước khi nạp chiều và sự kiện. Việc tách "phát hiện" khỏi "quyết định" cho phép người vận hành chọn mức nghiêm ngặt phù hợp từng giai đoạn.
+Lần chạy dùng chính sách `warn`: `validity` vi phạm ngưỡng được ghi vào báo cáo nhưng batch vẫn tiếp tục. Với chính sách `fail`, quy trình sẽ dừng trước khi nạp chiều và sự kiện. Nhóm tách kết quả phát hiện khỏi quyết định chặn nạp, để mức nghiêm ngặt có thể được lựa chọn theo giai đoạn vận hành.
 
 **Bảng 5.7: Số dòng bị loại theo mã trong batch đầu tiên**
 
@@ -768,11 +768,11 @@ Chính sách ngưỡng trong lần chạy này là `warn`. Chiều `validity` vi
 | `MISSING_REQUIRED_FIELD` | 4 | `ORPHAN_STUDENT` | 2 |
 | **Tổng** | **22** | | |
 
-Ngoài ra có một cảnh báo `INVALID_EMAIL`: dòng vẫn được giữ, email đặt NULL, cảnh báo không tính vào tổng reject. Phân bố này phản ánh cấu trúc dữ liệu mẫu: bốn dòng trùng, bốn dòng thiếu trường, bốn dòng sai ngày, hai dòng sai số tiền, hai dòng mồ côi và các lỗi đơn lẻ. Mỗi dòng bị loại truy được về đúng số dòng trong nguồn nhờ `row_no`.
+Một trường hợp `INVALID_EMAIL` được ghi như cảnh báo, không cộng vào tổng reject: dòng vẫn giữ, email chuyển thành NULL. Phân bố lỗi trong bảng phản ánh dữ liệu mẫu, gồm bốn dòng trùng, bốn dòng thiếu trường, bốn dòng sai ngày, hai dòng sai số tiền, hai dòng mồ côi và các lỗi đơn lẻ. Trường `row_no` cho phép truy từng dòng bị loại về vị trí nguồn.
 
 ## 5.6. Ảnh hưởng của SCD Type 2
 
-Thí nghiệm SCD2 được thực hiện trên hai lược đồ `payment_scd2rpt` và `edu_dw_scd2rpt`. Bước một, nạp dữ liệu gốc: batch `c36c35b9-7192-4e11-9d80-ae990a76379d` kết thúc `SUCCESS` với 51 sinh viên và 47 giao dịch.
+Nhóm khảo sát SCD2 trên hai lược đồ `payment_scd2rpt` và `edu_dw_scd2rpt`. Sau bước nạp dữ liệu gốc, batch `c36c35b9-7192-4e11-9d80-ae990a76379d` kết thúc `SUCCESS`, tạo 51 sinh viên và 47 giao dịch.
 
 **Bảng 5.8: Trạng thái `SV001` trước khi cập nhật**
 
@@ -780,7 +780,7 @@ Thí nghiệm SCD2 được thực hiện trên hai lược đồ `payment_scd2r
 |---|---|---|---|---|---|---|
 | 1 | SV001 | Trần Văn Ngân | 2025-01-11 08:00:00 | NULL | 1 | 1 |
 
-Bước hai, sửa họ tên thành `Trần Văn Ngân (cập nhật)` và đặt `updated_at` thành `2025-07-01 09:00:00`, rồi chạy lại. Batch `f3c131e9-1ad5-420b-b275-2fba501a9cf2` kết thúc `SUCCESS` với inserted=0, updated=1, skipped=50.
+Tiếp theo, họ tên được sửa thành `Trần Văn Ngân (cập nhật)`, `updated_at` đặt tại `2025-07-01 09:00:00` rồi chạy lại quy trình. Batch `f3c131e9-1ad5-420b-b275-2fba501a9cf2` ghi nhận `SUCCESS` với inserted=0, updated=1, skipped=50.
 
 **Bảng 5.9: Trạng thái `SV001` sau khi cập nhật**
 
@@ -789,9 +789,9 @@ Bước hai, sửa họ tên thành `Trần Văn Ngân (cập nhật)` và đặ
 | 1 | SV001 | Trần Văn Ngân | 2025-01-11 08:00:00 | 2025-07-01 09:00:00 | 0 | 1 |
 | 52 | SV001 | Trần Văn Ngân (cập nhật) | 2025-07-01 09:00:00 | NULL | 1 | 2 |
 
-Kết quả cho thấy ba hành vi đúng thiết kế: phiên bản cũ được đóng thay vì bị xóa; phiên bản mới mở với `version = 2` và khóa thay thế mới; tổng số dòng chiều tăng từ 51 lên 52 nhưng số sinh viên vẫn là 51 và số phiên bản đang mở vẫn là 51. Điều này giải thích vì sao báo cáo dùng hai chỉ số "số dòng chiều" và "số sinh viên"; nếu chỉ báo cáo số dòng, người đọc có thể hiểu nhầm có thêm sinh viên mới.
+Phiên bản cũ được đóng và giữ lại, trong khi bản mới có `version = 2` cùng khóa thay thế mới. Tổng số dòng chiều tăng từ 51 lên 52; số sinh viên vẫn là 51 và số phiên bản mở cũng là 51. Phân biệt "số dòng chiều" với "số sinh viên" vì vậy là cần thiết: tăng số dòng có thể biểu thị thay đổi lịch sử, không đồng nghĩa xuất hiện thêm sinh viên.
 
-Lần chạy này ghi nhận 50 sinh viên và 47 giao dịch bị bỏ qua, tổng 97 stale, cộng 22 reject biến đổi thành 119 reject. Con số khác 120 của nghiệm thu vì trong thí nghiệm có một sinh viên thực sự thay đổi nên không bị tính là stale.
+Trong thí nghiệm này, 50 sinh viên cùng 47 giao dịch bị bỏ qua, tạo 97 stale. Cộng 22 reject biến đổi cho tổng 119 reject. Giá trị thấp hơn 120 của nghiệm thu vì một sinh viên đã thực sự thay đổi, nên bản ghi ấy không thuộc nhóm stale.
 
 ## 5.7. Các tình huống lỗi
 
@@ -803,11 +803,11 @@ Lần chạy này ghi nhận 50 sinh viên và 47 giao dịch bị bỏ qua, t�
 | Tiêu đề CSV sai | `bad_header` | `ad3d3134-ca39-433e-9a27-4c4287957842` | `FAILED` | `INVALID_HEADER` | stg_sv 180→180 |
 | Lỗi giữa quá trình nạp | `mid_load` | `0a6e8a7c-3fa9-4a8d-a6f6-d176abf3d090` | `FAILED` | `UNKNOWN_ERROR` | dim và fact không đổi |
 
-Điểm chung là batch thất bại nhưng dữ liệu phân tích không đổi: khi có sự cố, kho phải giữ trạng thái nhất quán gần nhất, không rơi vào trạng thái nửa vời. Ở T06, thông điệp lỗi nêu rõ tiêu đề mong đợi và nhận được, giúp người vận hành sửa tệp nguồn mà không cần đọc mã.
+Các tình huống đã thử cùng dẫn đến batch thất bại và dữ liệu phân tích không đổi. Kết quả phù hợp yêu cầu giữ trạng thái nhất quán gần nhất khi xảy ra lỗi. Riêng T06 còn cung cấp tiêu đề mong đợi và nhận được trong thông điệp lỗi, để người vận hành có căn cứ sửa tệp nguồn mà chưa cần đọc mã.
 
 ## 5.8. Hiệu năng
 
-Kịch bản benchmark chạy với 10.000 giao dịch và khoảng 1.000 sinh viên trên các lược đồ có hậu tố `_bench`; kết quả ghi trong `artifacts/bench/benchmark_report.md`.
+Phép benchmark sử dụng 10.000 giao dịch và khoảng 1.000 sinh viên trên các lược đồ hậu tố `_bench`. Kết quả được ghi tại `artifacts/bench/benchmark_report.md`.
 
 **Bảng 5.11: Kết quả benchmark với 10.000 giao dịch**
 
@@ -827,17 +827,17 @@ Kịch bản benchmark chạy với 10.000 giao dịch và khoảng 1.000 sinh v
 
 ![Hình 5.2: Thông lượng theo giai đoạn trong benchmark](figures/fig-5-2.png)
 
-Phân bổ thời gian: thiết lập 0,050 giây; trích xuất sinh viên 0,099 giây; trích xuất thanh toán 0,547 giây; biến đổi sinh viên 0,065 giây; thu thập mã sinh viên 0,021 giây; biến đổi thanh toán 0,364 giây; nạp reject 0,034 giây; nạp chiều và sự kiện 1,224 giây; chất lượng và artifact 0,004 giây; cập nhật bộ đếm 0,008 giây; hoàn tất 0,226 giây.
+Thời gian theo giai đoạn được ghi như sau: thiết lập 0,050 giây; trích xuất sinh viên 0,099 giây; trích xuất thanh toán 0,547 giây; biến đổi sinh viên 0,065 giây; thu thập mã sinh viên 0,021 giây; biến đổi thanh toán 0,364 giây. Các bước tiếp theo gồm nạp reject 0,034 giây, nạp chiều và sự kiện 1,224 giây, chất lượng và artifact 0,004 giây, cập nhật bộ đếm 0,008 giây, hoàn tất 0,226 giây.
 
-Nạp chiếm khoảng 39% tổng thời gian, là giai đoạn tốn kém nhất vì phải đọc lịch sử chiều, đóng phiên bản cũ và chèn dữ liệu. Trích xuất thanh toán chiếm khoảng 18%, cao hơn trích xuất sinh viên gần sáu lần, phản ánh việc đọc MySQL tốn kém hơn đọc CSV. Đây là số liệu một lần chạy trên máy cá nhân, không phải benchmark chuẩn; giá trị nằm ở tỷ lệ tương đối giữa các giai đoạn.
+Nạp chiếm khoảng 39% tổng thời gian, cao nhất trong các giai đoạn đã đo vì phải đọc lịch sử chiều, đóng bản cũ và chèn dữ liệu. Trích xuất thanh toán chiếm khoảng 18%, gần sáu lần trích xuất sinh viên, phản ánh chi phí đọc MySQL cao hơn CSV trong phép đo. Đây là quan sát từ một lần chạy trên máy cá nhân, chưa phải benchmark chuẩn. Tỷ lệ tương đối giúp nhận diện nơi tốn thời gian, nhưng chưa tách được ảnh hưởng của từng yếu tố.
 
 ## 5.9. Độ phủ kiểm thử và giới hạn
 
-Bộ kiểm thử có 473 trường hợp, phân bổ theo nhóm chức năng: cấu hình và nền tảng, quy tắc chuẩn hóa, biến đổi sinh viên và thanh toán, CSV và bảng mã, chất lượng dữ liệu, nạp và SCD2, tính lặp lại, khóa và thử lại, watermark, kiểm chứng, doctor và retention, trace, kịch bản lỗi, cách ly và nghiệm thu. Trọng tâm nằm ở các phần dễ sai: biến đổi, nạp SCD2, tính lặp lại và xử lý lỗi.
+Về phạm vi chức năng, 473 trường hợp trải trên cấu hình và nền tảng, quy tắc chuẩn hóa, biến đổi sinh viên và thanh toán, CSV và bảng mã, chất lượng dữ liệu, nạp và SCD2, tính lặp lại, khóa và thử lại, watermark, kiểm chứng, doctor và retention, trace, kịch bản lỗi, cách ly và nghiệm thu. Nhóm tập trung vào biến đổi, nạp SCD2, tính lặp lại và xử lý lỗi vì đây là những phần dễ phát sinh sai lệch.
 
-Báo cáo không trình bày độ phủ dòng vì môi trường đo không cài công cụ đo độ phủ; thiếu con số phần trăm không có nghĩa là không kiểm thử. Bộ kiểm thử còn có kiểm thử cho chính cơ chế cách ly: nếu tripwire bị vô hiệu hóa hoặc biến môi trường bị bỏ qua, kiểm thử cách ly sẽ thất bại.
+Do môi trường đo chưa cài công cụ đo độ phủ dòng, báo cáo chỉ có căn cứ về phạm vi chức năng được kiểm thử. Hai cách mô tả độ phủ không thể thay thế cho nhau. Bộ kiểm thử cũng kiểm tra chính cơ chế cách ly: vô hiệu hóa tripwire hoặc bỏ qua biến môi trường sẽ khiến kiểm thử cách ly thất bại.
 
-Các giới hạn của kết quả đo cần được nêu rõ: chưa đo độ phủ dòng; chưa kiểm thử với dữ liệu hàng triệu dòng; chưa kiểm thử trên môi trường phân tán nhiều máy; chưa bao phủ mọi thay đổi lược đồ nguồn; chưa kiểm thử phục hồi sau sự cố phần cứng.
+Phạm vi bằng chứng còn giới hạn ở các tình huống đã đo. Nhóm chưa có độ phủ dòng, chưa thử dữ liệu hàng triệu dòng hoặc môi trường phân tán nhiều máy. Mọi dạng thay đổi lược đồ nguồn và khả năng phục hồi sau sự cố phần cứng cũng chưa được bao phủ. Các kết luận về tính đúng đắn và hiệu năng cần được đọc trong những giới hạn đó.
 
 
 
@@ -845,9 +845,9 @@ Các giới hạn của kết quả đo cần được nêu rõ: chưa đo độ
 
 ## 6.1. Mục đích và phạm vi
 
-Chương này đặt giải pháp tự viết trong bối cảnh các công cụ ETL trên thị trường để trả lời ba câu hỏi: giải pháp tự viết phù hợp với loại bài toán nào, các công cụ khác giải quyết vấn đề gì mà giải pháp tự viết chưa giải quyết, và khi nào nên chuyển từ tự viết sang mua.
+Tự viết một quy trình ETL đem lại quyền kiểm soát, nhưng đồng thời chuyển trách nhiệm bảo trì về nhóm phát triển. Chương này dùng sự đánh đổi đó để xem xét ba câu hỏi: dạng bài toán nào phù hợp với tự viết, công cụ có sẵn đáp ứng những nhu cầu nào mà giải pháp hiện tại còn thiếu, và điều kiện nào có thể dẫn đến quyết định mua thay vì tiếp tục tự xây.
 
-Ba nhóm được so sánh: **script tự viết** (Python, `pymysql`, không nền tảng điều phối); **công cụ on-premise** (Informatica PowerCenter, SSIS, Talend, Pentaho, Apache NiFi); **dịch vụ cloud** (AWS Glue, Azure Data Factory, Google Cloud Dataflow, Fivetran, Matillion, dbt Cloud, Airflow được quản lý). Cần phân biệt ba loại công cụ thường bị gộp chung: di chuyển dữ liệu (Fivetran, Glue, ADF, Dataflow), biến đổi (dbt) và điều phối (Airflow). Kiến trúc hiện đại thường kết hợp cả ba, nên việc so sánh từng công cụ với một quy trình ETL đầu-cuối là so sánh năng lực thành phần, không phải so sánh một-một.
+Phạm vi so sánh gồm **script tự viết** bằng Python, `pymysql`, không có nền tảng điều phối; **công cụ on-premise** gồm Informatica PowerCenter, SSIS, Talend, Pentaho, Apache NiFi; và **dịch vụ cloud** gồm AWS Glue, Azure Data Factory, Google Cloud Dataflow, Fivetran, Matillion, dbt Cloud, Airflow được quản lý. Nhóm phân biệt chức năng di chuyển dữ liệu của Fivetran, Glue, ADF, Dataflow với biến đổi ở dbt và điều phối ở Airflow. Các lớp này thường được kết hợp trong cùng kiến trúc. Bởi vậy, đặt từng công cụ cạnh quy trình đầu-cuối chỉ cho phép so sánh năng lực thành phần, chưa phải đối chiếu các giải pháp có phạm vi tương đương.
 
 ## 6.2. Tiêu chí so sánh
 
@@ -868,33 +868,33 @@ Ba nhóm được so sánh: **script tự viết** (Python, `pymysql`, không n�
 | Khả năng quan sát | Có nhật ký, bộ đếm, cảnh báo, truy vết? |
 | Kiểm soát dữ liệu | Dữ liệu có rời hạ tầng tổ chức không? |
 
-Các tiêu chí không độc lập: mô hình chi phí ảnh hưởng đến quy mô đội ngũ; khóa nhà cung cấp ảnh hưởng chi phí dài hạn; khả năng quan sát ảnh hưởng thời gian xử lý sự cố. Vì vậy phần so sánh không cho điểm tổng hợp mà đánh giá theo từng tiêu chí để người đọc cân nhắc theo bối cảnh.
+Các tiêu chí có quan hệ với nhau. Mô hình chi phí ảnh hưởng quy mô đội ngũ, mức phụ thuộc nhà cung cấp tác động chi phí dài hạn, còn khả năng quan sát liên quan đến thời gian xử lý sự cố. Nhóm không quy đổi chúng thành một điểm tổng hợp. Thay vào đó, từng tiêu chí được xem xét theo nhu cầu sử dụng, để tránh che khuất một hạn chế có ý nghĩa quyết định bằng ưu điểm ở khía cạnh khác.
 
 ## 6.3. Giải pháp tự viết
 
-Giải pháp trong báo cáo là quy trình Python vài nghìn dòng, không phụ thuộc nền tảng điều phối. **Điểm mạnh:** kiểm soát hoàn toàn quy tắc nghiệp vụ, mã lỗi và cách xử lý; không chi phí giấy phép; dễ kiểm thử vì logic nằm trong hàm thuần; minh bạch, đọc được toàn bộ luồng trong vài tệp; phù hợp bài toán nhỏ và trung bình. **Điểm yếu:** không connector sẵn, mỗi nguồn mới phải viết bộ trích xuất riêng; không giao diện quản trị; không điều phối và cảnh báo tích hợp; khó mở rộng ngang vì chạy một tiến trình trên một máy; gánh nặng bảo trì thuộc về đội; thiếu lineage, catalog, phân quyền và kiểm toán truy cập. Những điểm yếu này là hệ quả của phạm vi, không phải lỗi thiết kế; câu hỏi đúng là với bài toán cụ thể này, những tính năng còn thiếu có cần thiết không.
+Quy trình Python vài nghìn dòng trong đồ án độc lập với nền tảng điều phối. Nhóm kiểm soát quy tắc nghiệp vụ, mã lỗi, cách xử lý; không mất phí giấy phép và dễ kiểm thử nhờ logic trong hàm thuần. Luồng đọc được trong vài tệp, phù hợp bài toán nhỏ và trung bình. Đổi lại, mỗi nguồn mới cần viết bộ trích xuất vì không có connector sẵn. Giải pháp chưa có giao diện quản trị, điều phối, cảnh báo tích hợp; chạy một tiến trình trên một máy nên khó mở rộng ngang. Lineage, catalog, phân quyền, kiểm toán truy cập còn thiếu và đội phải tự bảo trì. Quyền kiểm soát vì thế cần được cân nhắc cùng chi phí duy trì mã trong phạm vi bài toán.
 
 ## 6.4. Công cụ on-premise
 
 ### 6.4.1. Informatica PowerCenter
 
-Nền tảng ETL lâu đời, có môi trường phát triển trực quan, kho connector rộng, biến đổi phức tạp, quản lý siêu dữ liệu và tính năng quản trị doanh nghiệp. Mạnh ở connector cho cơ sở dữ liệu, tệp, ứng dụng và mainframe, xử lý khối lượng lớn, lineage và đội tư vấn rộng. Yếu ở chi phí giấy phép cao và thường thương lượng theo dự án, cấp phép phức tạp, cần đào tạo chuyên sâu, tùy biến phụ thuộc nhà cung cấp và chuyển đổi tốn kém vì logic nằm trong metadata độc quyền. Phù hợp với tổ chức lớn, nhiều nguồn, yêu cầu quản trị và kiểm toán cao, có đội ETL chuyên trách và ngân sách phần mềm ổn định.
+PowerCenter có môi trường phát triển trực quan, kho connector rộng, biến đổi phức tạp, quản lý siêu dữ liệu và quản trị doanh nghiệp theo tài liệu Informatica [12]. Connector bao phủ cơ sở dữ liệu, tệp, ứng dụng, mainframe; xử lý khối lượng lớn, lineage và đội tư vấn là ưu thế. Đổi lại, giấy phép thường đắt, thương lượng theo dự án và cấp phép phức tạp. Đào tạo chuyên sâu, tùy biến phụ thuộc nhà cung cấp và logic trong metadata độc quyền có thể làm chuyển đổi tốn kém. Nhóm đặt công cụ này ở phạm vi tổ chức lớn, nhiều nguồn, yêu cầu quản trị, kiểm toán cao, có đội ETL chuyên trách và ngân sách ổn định.
 
 ### 6.4.2. SQL Server Integration Services
 
-SSIS đi kèm SQL Server, mạnh trong hệ sinh thái Microsoft và tích hợp với SQL Server, Azure SQL, Excel, tệp phẳng; điều phối qua SQL Server Agent. Mạnh ở chi phí hợp lý nếu đã có giấy phép SQL Server, hiệu năng tốt trong nội bộ Microsoft và cộng đồng lớn. Yếu ở connector ngoài hệ sinh thái Microsoft, triển khai và quản lý gói phức tạp, khó kiểm thử tự động ở mức đơn vị và phụ thuộc phiên bản SQL Server. Phù hợp với tổ chức chuẩn hóa trên Microsoft, nguồn chủ yếu là SQL Server và tệp, đội quen Windows và .NET.
+SSIS đi kèm SQL Server, gắn với hệ sinh thái Microsoft [13], tích hợp SQL Server, Azure SQL, Excel, tệp phẳng và điều phối qua SQL Server Agent. Chi phí có thể hợp lý nếu đã có giấy phép SQL Server; hiệu năng nội bộ Microsoft và cộng đồng lớn cũng thuận lợi. Khó khăn nằm ở connector ngoài hệ sinh thái, triển khai và quản lý gói phức tạp, kiểm thử đơn vị tự động hạn chế và phụ thuộc phiên bản SQL Server. Với tổ chức chuẩn hóa trên Microsoft, đội quen Windows, .NET và nguồn chủ yếu SQL Server, tệp, các ưu thế này có thể đáp ứng tốt nhu cầu.
 
 ### 6.4.3. Talend Data Integration
 
-Talend có phiên bản mã nguồn mở và thương mại, môi trường thiết kế trực quan, sinh mã Java, kho connector lớn. Mạnh ở bản mở giúp bắt đầu chi phí thấp, connector phong phú, sinh mã cho phép tùy biến và lộ trình nâng cấp lên doanh nghiệp. Yếu ở sự khác biệt giữa bản mở và thương mại, hiệu năng phụ thuộc mã sinh ra và cấu hình, quản lý nhiều job lớn phức tạp, chi phí bản doanh nghiệp tăng theo quy mô. Phù hợp với tổ chức muốn bắt đầu mã nguồn mở nhưng cần lộ trình lên doanh nghiệp và có nhiều nguồn.
+Talend được xem xét qua hai dòng mã nguồn mở và thương mại. Môi trường thiết kế trực quan, sinh mã Java và kho connector lớn là những đặc trưng được đối chiếu với tài liệu Talend [14]. Bản mở tạo khả năng bắt đầu với chi phí thấp, còn mã sinh ra cho phép tùy biến và có lộ trình lên bản doanh nghiệp. Sự khác biệt giữa các bản cần được cân nhắc: hiệu năng phụ thuộc mã sinh và cấu hình, quản lý nhiều job lớn có thể phức tạp, chi phí doanh nghiệp tăng theo quy mô. Nhóm xem hướng tiếp cận này phù hợp với tổ chức có nhiều nguồn, muốn xuất phát từ mã nguồn mở nhưng vẫn cần lộ trình nâng cấp doanh nghiệp.
 
 ### 6.4.4. Pentaho Data Integration
 
-Pentaho, còn gọi Kettle, là công cụ ETL mã nguồn mở với giao diện kéo-thả, phổ biến trong trường học và doanh nghiệp vừa. Mạnh ở chi phí thấp cho nhu cầu cơ bản, giao diện trực quan, hỗ trợ nhiều định dạng tệp và cơ sở dữ liệu, cộng đồng lớn. Yếu ở hiệu năng giảm với dữ liệu lớn, một số connector và tính năng quản trị chỉ có ở bản thương mại, kiểm thử tự động và CI/CD hạn chế, tài liệu phân mảnh giữa các phiên bản. Phù hợp với tổ chức vừa và nhỏ, trường học, dự án thử nghiệm cần công cụ trực quan chi phí thấp.
+Pentaho Data Integration, còn gọi Kettle, cung cấp cách thiết kế ETL mã nguồn mở qua giao diện kéo-thả; tài liệu Pentaho [15] là căn cứ đối chiếu cách tổ chức công việc trực quan. Công cụ phổ biến trong trường học và doanh nghiệp vừa, hỗ trợ nhiều định dạng tệp, cơ sở dữ liệu và có cộng đồng lớn. Chi phí cho nhu cầu cơ bản có thể thấp, nhưng một số connector và chức năng quản trị thuộc bản thương mại. Khi dữ liệu lớn, hiệu năng có thể giảm; kiểm thử tự động, CI/CD còn hạn chế và tài liệu phân mảnh giữa các phiên bản. Đối với tổ chức vừa và nhỏ, trường học hoặc dự án thử nghiệm, giao diện trực quan với chi phí thấp có thể là tiêu chí lựa chọn thiết thực.
 
 ### 6.4.5. Apache NiFi
 
-NiFi tập trung vào luồng dữ liệu, thiết kế cho di chuyển và xử lý dữ liệu theo thời gian thực, mạnh ở định tuyến, biến đổi và giám sát luồng. Mạnh ở mã nguồn mở, giao diện trực quan, xử lý tốt streaming và dữ liệu bán cấu trúc, truy vết dữ liệu qua từng bước và nhiều giao thức. Yếu ở biến đổi hàng loạt phức tạp, quản lý luồng lớn dễ rối, cần hiểu back-pressure và không có mô hình kho dữ liệu. Phù hợp với tổ chức cần thu thập và định tuyến dữ liệu từ nhiều nguồn, đặc biệt log, sự kiện hoặc cảm biến, hơn là xây kho phân tích.
+Trọng tâm của NiFi là di chuyển, định tuyến và giám sát luồng dữ liệu theo thời gian thực. Tài liệu Apache [16] mô tả cách tiếp cận theo luồng và khả năng truy vết qua các bước xử lý. Mã nguồn mở, giao diện trực quan, hỗ trợ nhiều giao thức, streaming và dữ liệu bán cấu trúc tạo thuận lợi cho thu thập log, sự kiện hoặc dữ liệu cảm biến. Nhưng biến đổi hàng loạt phức tạp và quản lý luồng lớn có thể khó theo dõi; người vận hành cần hiểu back-pressure. NiFi cũng không cung cấp mô hình kho dữ liệu. Do đó, nhóm đặt nó gần bài toán thu thập, định tuyến hơn là coi đây là giải pháp thay thế trực tiếp cho mô hình phân tích.
 
 ### 6.4.6. Bảng so sánh nhóm on-premise
 
@@ -913,37 +913,37 @@ NiFi tập trung vào luồng dữ liệu, thiết kế cho di chuyển và xử
 | Khóa nhà cung cấp | Cao | Trung bình | Trung bình | Thấp | Thấp |
 | Phù hợp bài toán nhỏ | Thấp | Trung bình | Trung bình | Cao | Trung bình |
 
-Bảng chỉ mang tính định hướng; đánh giá cụ thể phụ thuộc phiên bản, cấu hình và kỹ năng đội ngũ. Một công cụ "mạnh" vẫn có thể là lựa chọn sai nếu đội không có kinh nghiệm với nó.
+Các mức trong bảng là nhận định định hướng của nhóm, phụ thuộc phiên bản, cấu hình và kỹ năng vận hành. Năng lực được đánh giá "mạnh" không tự bảo đảm công cụ phù hợp nếu đội ngũ chưa có kinh nghiệm sử dụng.
 
 ## 6.5. Dịch vụ cloud
 
 ### 6.5.1. AWS Glue
 
-Dịch vụ ETL được quản lý, chạy trên Apache Spark, có catalog dữ liệu, trình sinh mã, job theo lịch và tích hợp với S3, Redshift, Athena, Lake Formation. Chi phí trả theo thời gian xử lý của job (DPU-giờ) và các thành phần liên quan, không mua giấy phép phần mềm. Mạnh ở việc không quản lý hạ tầng, tự mở rộng theo job, tích hợp sâu hệ sinh thái AWS và hỗ trợ Spark, Python, SQL. Yếu ở chi phí khó dự đoán nếu job chạy lâu hoặc cấu hình sai, cold start đáng kể với job nhỏ, gỡ lỗi Spark phức tạp hơn script tuần tự và phụ thuộc AWS. Phù hợp với tổ chức đã dùng AWS, dữ liệu lớn hoặc bán cấu trúc, cần mở rộng linh hoạt và chấp nhận chi phí theo mức dùng.
+Tài liệu AWS [6] mô tả Glue như dịch vụ ETL được quản lý, chạy trên Apache Spark, có catalog, sinh mã, job theo lịch và tích hợp S3, Redshift, Athena, Lake Formation. Phí tính theo thời gian job bằng DPU-giờ và thành phần liên quan, không mua giấy phép. Người dùng giảm việc quản lý hạ tầng, có mở rộng theo job, tích hợp AWS và hỗ trợ Spark, Python, SQL. Tuy vậy, job kéo dài hoặc cấu hình sai khiến chi phí khó dự đoán; cold start bất lợi với job nhỏ, gỡ lỗi Spark phức tạp hơn script tuần tự. Glue có thể phù hợp với tổ chức đã dùng AWS, có dữ liệu lớn hoặc bán cấu trúc, cần mở rộng linh hoạt và chấp nhận trả theo mức dùng cùng sự phụ thuộc AWS.
 
 ### 6.5.2. Azure Data Factory
 
-Dịch vụ tích hợp dữ liệu được quản lý của Microsoft, có pipeline trực quan, hoạt động sao chép, luồng dữ liệu dựa trên Spark và tích hợp hệ sinh thái Azure. Chi phí trả theo số lần chạy hoạt động, thời gian luồng dữ liệu, thời gian integration runtime tự lưu trữ và thành phần liên quan. Mạnh ở giao diện trực quan, connector rộng cho on-premise và cloud, tích hợp Synapse, Databricks, SQL Database, hỗ trợ tham số hóa và CI/CD. Yếu ở chi phí tích lũy theo hoạt động và thời gian, pipeline lớn phức tạp, hiệu năng luồng dữ liệu phụ thuộc cấu hình và khóa nhà cung cấp trung bình đến cao. Phù hợp với tổ chức dùng Azure hoặc Microsoft Fabric, cần kết nối cả on-premise và cloud.
+Azure Data Factory cung cấp pipeline trực quan, sao chép và luồng dữ liệu dựa trên Spark trong Azure [7]. Phí tính theo số lần chạy hoạt động, thời gian luồng dữ liệu, integration runtime tự lưu trữ và thành phần liên quan. Connector cho on-premise, cloud, tích hợp Synapse, Databricks, SQL Database, tham số hóa và CI/CD là ưu thế. Đổi lại, chi phí tích lũy theo hoạt động và thời gian; pipeline lớn phức tạp, hiệu năng phụ thuộc cấu hình, mức phụ thuộc nhà cung cấp từ trung bình đến cao. Tổ chức dùng Azure hoặc Microsoft Fabric, cần nối on-premise với cloud có thể cân nhắc dịch vụ này.
 
 ### 6.5.3. Google Cloud Dataflow
 
-Dataflow là dịch vụ xử lý luồng và hàng loạt dựa trên Apache Beam, mạnh ở mô hình lập trình thống nhất batch và streaming, tự động mở rộng. Chi phí trả theo tài nguyên tính toán (vCPU-giờ, GB-giờ) và thành phần liên quan. Mạnh ở mô hình thống nhất, tự mở rộng, xử lý sự kiện muộn và cửa sổ thời gian tốt, tích hợp BigQuery, Pub/Sub, Cloud Storage. Yếu ở việc phải viết mã theo mô hình Beam, không kéo-thả, đường cong học tập cao, gỡ lỗi pipeline phân tán khó và phụ thuộc Google Cloud. Phù hợp với tổ chức cần streaming quy mô lớn, dùng Google Cloud, có đội đủ năng lực Beam hoặc Spark.
+Mô hình thống nhất batch và streaming của Google Cloud Dataflow dựa trên Apache Beam [8]. Dịch vụ hỗ trợ tự động mở rộng, xử lý sự kiện đến muộn và cửa sổ thời gian, tích hợp với BigQuery, Pub/Sub, Cloud Storage. Chi phí được tính theo tài nguyên như vCPU-giờ, GB-giờ và thành phần liên quan. Để sử dụng, đội phát triển cần viết mã theo Beam thay cho kéo-thả; đường cong học tập và gỡ lỗi pipeline phân tán có thể tạo chi phí đáng kể, bên cạnh sự phụ thuộc Google Cloud. Nhóm xem Dataflow phù hợp với nhu cầu streaming quy mô lớn trên Google Cloud khi đội có năng lực Beam hoặc Spark.
 
 ### 6.5.4. Fivetran
 
-Dịch vụ di chuyển dữ liệu tập trung vào connector, tự đồng bộ từ hàng trăm nguồn SaaS, cơ sở dữ liệu và tệp vào kho đích. Chi phí trả theo khối lượng dữ liệu đồng bộ hàng tháng (monthly active rows) và số connector. Mạnh ở connector được bảo trì liên tục, thiết lập nhanh, tự xử lý thay đổi lược đồ, hỗ trợ CDC cho nhiều cơ sở dữ liệu và ít vận hành. Yếu ở chi phí tăng theo khối lượng, khó tùy biến sâu logic biến đổi, phụ thuộc nhà cung cấp và dữ liệu đi qua hạ tầng Fivetran. Phù hợp với tổ chức có nhiều nguồn SaaS, muốn giảm vận hành và không cần tùy biến sâu.
+Fivetran tập trung vào đồng bộ dữ liệu từ hàng trăm nguồn SaaS, cơ sở dữ liệu và tệp đến kho đích; tài liệu [9] được dùng để đối chiếu cơ chế connector và đồng bộ. Mô hình phí dựa trên khối lượng dữ liệu đồng bộ hàng tháng, tức monthly active rows, cùng số connector. Connector được bảo trì, thiết lập nhanh, tự xử lý thay đổi lược đồ và hỗ trợ CDC cho nhiều cơ sở dữ liệu có thể giảm việc vận hành. Bù lại, chi phí tăng theo khối lượng, khả năng tùy biến sâu biến đổi còn hạn chế, dữ liệu đi qua hạ tầng Fivetran và tổ chức phụ thuộc nhà cung cấp. Những đánh đổi này phù hợp hơn với tổ chức có nhiều nguồn SaaS, ưu tiên giảm vận hành và ít cần biến đổi đặc thù.
 
 ### 6.5.5. Matillion
 
-Nền tảng ETL/ELT thiết kế cho kho dữ liệu đám mây, giao diện trực quan, đẩy biến đổi xuống kho. Chi phí gồm đăng ký theo gói và tài nguyên tính toán (credit) tùy phiên bản và nhà cung cấp cloud. Mạnh ở việc tối ưu cho kho đám mây, đẩy biến đổi xuống kho giảm dữ liệu di chuyển, hỗ trợ nhiều kho đích và có quản trị, điều phối. Yếu ở chi phí đăng ký, ít phù hợp on-premise, phụ thuộc kho đích và cần đào tạo. Phù hợp với tổ chức dùng Snowflake, BigQuery, Redshift hoặc Databricks, muốn công cụ trực quan chuyên cho ELT.
+Matillion hướng đến ETL/ELT trên kho dữ liệu đám mây, với giao diện trực quan và phép biến đổi được đẩy xuống kho. Tài liệu Matillion [17] là căn cứ cho sự phân biệt giữa điều phối và biến đổi trong công cụ. Phí gồm đăng ký theo gói và tài nguyên tính toán bằng credit, tùy phiên bản, nhà cung cấp cloud. Việc xử lý tại kho giúp giảm di chuyển dữ liệu; hỗ trợ nhiều kho đích, quản trị và điều phối cũng là ưu thế. Tuy nhiên, phí đăng ký, nhu cầu đào tạo, mức phụ thuộc kho đích và khả năng đáp ứng on-premise hạn chế vẫn cần cân nhắc. Các tổ chức dùng Snowflake, BigQuery, Redshift hoặc Databricks và cần công cụ ELT trực quan là nhóm sử dụng phù hợp trong so sánh này.
 
 ### 6.5.6. dbt Cloud
 
-dbt là công cụ biến đổi, không trích xuất: viết phép biến đổi bằng SQL có tổ chức, có kiểm thử, tài liệu và quản lý phiên bản; dbt Cloud là bản được quản lý. dbt Core mã nguồn mở miễn phí; dbt Cloud trả theo ghế và mức sử dụng tùy gói. Mạnh ở SQL có cấu trúc, dễ kiểm thử, lineage và tài liệu, tích hợp Git, phù hợp mô hình ELT. Yếu ở việc không trích xuất, cần kho đích có khả năng tính toán và không phù hợp nếu logic cần xử lý ngoài SQL. Phù hợp với tổ chức đã có công cụ đưa dữ liệu vào kho, cần lớp biến đổi có kiểm thử và quản trị.
+Tài liệu dbt [10] xác định trọng tâm ở biến đổi dữ liệu: tổ chức SQL thành các mô hình có kiểm thử, tài liệu và quản lý phiên bản. dbt Cloud là bản được quản lý, còn dbt Core mã nguồn mở miễn phí; chi phí cloud tính theo ghế và mức sử dụng tùy gói. SQL có cấu trúc, lineage, tài liệu và tích hợp Git tạo thuận lợi cho lớp biến đổi trong ELT. Giới hạn cần giữ rõ là dbt không đảm nhiệm trích xuất. Nó cần kho đích có khả năng tính toán và có thể không phù hợp với logic phải xử lý ngoài SQL. Vì vậy, nhóm xem dbt phù hợp khi tổ chức đã có công cụ đưa dữ liệu vào kho và cần kiểm thử, quản trị phần biến đổi.
 
 ### 6.5.7. Airflow được quản lý
 
-Airflow là công cụ điều phối, không phải ETL: định nghĩa luồng công việc bằng Python, lập lịch, theo dõi, thử lại; các dịch vụ quản lý gồm Amazon MWAA, Google Cloud Composer và Astronomer. Airflow mã nguồn mở miễn phí; dịch vụ quản lý trả theo môi trường và tài nguyên. Mạnh ở điều phối linh hoạt, hệ sinh thái operator rộng, giao diện theo dõi, hỗ trợ thử lại, cảnh báo, phụ thuộc. Yếu ở việc không tự trích xuất hay biến đổi, phải tự viết logic, tự vận hành Airflow khá phức tạp và dịch vụ quản lý có chi phí. Phù hợp với tổ chức có nhiều quy trình cần điều phối, muốn tách điều phối khỏi xử lý dữ liệu.
+Airflow thuộc lớp điều phối: luồng công việc được định nghĩa bằng Python để lập lịch, theo dõi và thử lại, như tài liệu Apache [11] trình bày. Amazon MWAA, Google Cloud Composer và Astronomer cung cấp các dịch vụ quản lý; Airflow mã nguồn mở miễn phí, trong khi dịch vụ quản lý thu phí theo môi trường và tài nguyên. Hệ sinh thái operator, giao diện theo dõi, xử lý phụ thuộc, thử lại và cảnh báo cho phép điều phối linh hoạt. Phần logic trích xuất, biến đổi vẫn phải được cung cấp riêng. Tự vận hành Airflow có thể phức tạp, còn dùng bản quản lý phát sinh chi phí; lựa chọn này hợp lý hơn khi tổ chức có nhiều quy trình và muốn tách điều phối khỏi xử lý dữ liệu.
 
 ### 6.5.8. Bảng so sánh nhóm cloud
 
@@ -961,7 +961,7 @@ Airflow là công cụ điều phối, không phải ETL: định nghĩa luồng
 | Khóa nhà cung cấp | Cao | Cao | Cao | Cao | Trung bình | Thấp | Thấp |
 | Dữ liệu rời hạ tầng | Có | Có | Có | Có | Có | Tùy | Tùy |
 
-Cần đọc bảng theo từng cột, không theo hàng: Fivetran có connector rộng nhưng biến đổi hạn chế; dbt Cloud kiểm thử tốt nhưng không trích xuất. Kiến trúc hợp lý thường kết hợp nhiều công cụ, ví dụ Fivetran + dbt + Airflow, thay vì tìm một công cụ làm tất cả.
+Mỗi cột cần được đọc theo chức năng của công cụ. Connector rộng ở Fivetran đi cùng giới hạn về biến đổi, còn khả năng kiểm thử của dbt Cloud áp dụng cho lớp biến đổi chứ không cung cấp trích xuất. Từ sự phân biệt đó, có thể cân nhắc kiến trúc kết hợp như Fivetran + dbt + Airflow thay cho kỳ vọng một công cụ đáp ứng toàn bộ yêu cầu.
 
 ## 6.6. So sánh trực tiếp với giải pháp trong báo cáo
 
@@ -980,104 +980,104 @@ Cần đọc bảng theo từng cột, không theo hàng: Fivetran có connector
 | Dữ liệu rời hạ tầng | Không | Không | Có |
 | Phù hợp đồ án môn học | Cao | Thấp | Trung bình |
 
-Giải pháp tự viết không thua kém ở mọi tiêu chí: thua connector, khả năng mở rộng và tính năng quản trị; thắng chi phí ban đầu, kiểm thử, kiểm soát và minh bạch. Với bài toán 120 dòng và hai nguồn, điểm thua không quan trọng; với hàng triệu dòng và hàng chục nguồn, chúng trở nên quyết định.
+So sánh cho thấy giải pháp tự viết còn hạn chế ở connector, mở rộng và quản trị, nhưng có lợi thế về chi phí ban đầu, kiểm thử, quyền kiểm soát và khả năng đọc hiểu mã. Với 120 dòng và hai nguồn, nhóm cho rằng các phần còn thiếu chưa tạo sức ép lớn. Khi chuyển sang hàng triệu dòng và hàng chục nguồn, chính chúng có thể trở thành yếu tố quyết định. Lựa chọn vì vậy phải gắn với quy mô và yêu cầu thực tế.
 
 ## 6.7. Khi nào tự xây, khi nào mua
 
 ### 6.7.1. Nên tự xây khi
 
-- Bài toán nhỏ, ổn định, ít nguồn, khối lượng vừa phải, yêu cầu ít thay đổi.
-- Quy tắc nghiệp vụ đặc thù, không biểu diễn được bằng cấu hình công cụ có sẵn.
-- Yêu cầu kiểm thử tự động cao, điều nhiều công cụ trực quan không hỗ trợ tốt.
-- Dữ liệu không được rời hạ tầng tổ chức.
-- Đội có kỹ năng lập trình và có thể bảo trì mã.
-- Mục đích học tập: cần hiểu cơ chế, không chỉ vận hành công cụ.
+- Quy mô nhỏ và tương đối ổn định, ít nguồn, khối lượng vừa phải, yêu cầu ít thay đổi.
+- Quy tắc nghiệp vụ có tính đặc thù, khó biểu diễn bằng cấu hình của công cụ sẵn có.
+- Kiểm thử tự động là yêu cầu cao, trong khi nhiều công cụ trực quan chưa hỗ trợ tốt nhu cầu này.
+- Dữ liệu phải được giữ trong hạ tầng của tổ chức.
+- Đội ngũ có kỹ năng lập trình và có khả năng duy trì mã sau triển khai.
+- Mục đích học tập đòi hỏi hiểu cơ chế xử lý bên dưới thao tác vận hành công cụ.
 
 ### 6.7.2. Nên mua hoặc dùng dịch vụ khi
 
-- Nhiều nguồn và connector phức tạp; mỗi nguồn SaaS có xác thực, phân trang, giới hạn tần suất và thay đổi lược đồ riêng.
-- Khối lượng dữ liệu lớn và tăng nhanh, cần mở rộng ngang và xử lý song song.
-- Yêu cầu quản trị và kiểm toán cao: lineage, catalog, phân quyền, nhật ký truy cập.
-- Đội ngũ mỏng, không có người chuyên trách bảo trì.
-- Thời gian ra mắt ngắn, không có thời gian xây nền tảng.
-- Cần cam kết SLA và kênh hỗ trợ chính thức.
+- Nguồn dữ liệu nhiều, connector phức tạp; từng nguồn SaaS có cơ chế xác thực, phân trang, giới hạn tần suất và thay đổi lược đồ riêng.
+- Khối lượng lớn, tăng nhanh và cần mở rộng ngang hoặc xử lý song song.
+- Tổ chức đặt yêu cầu cao về lineage, catalog, phân quyền và nhật ký truy cập để quản trị, kiểm toán.
+- Nhân lực hạn chế, thiếu người chuyên trách bảo trì quy trình tự viết.
+- Thời hạn ra mắt ngắn, không đủ thời gian xây nền tảng riêng.
+- Cam kết SLA và kênh hỗ trợ chính thức là điều kiện vận hành.
 
 ### 6.7.3. Mô hình kết hợp
 
-Nhiều tổ chức chọn kết hợp thay vì một cực: Fivetran đưa dữ liệu SaaS vào kho, dbt biến đổi, Airflow điều phối, tự viết các quy trình đặc thù; hoặc SSIS cho nguồn Microsoft và Python cho nguồn còn lại. Mô hình này tận dụng điểm mạnh từng công cụ nhưng tăng thách thức về tích hợp, quan sát và quản trị.
+Giữa tự xây và mua còn có phương án kết hợp. Chẳng hạn, Fivetran đưa dữ liệu SaaS vào kho, dbt biến đổi, Airflow điều phối, còn mã tự viết xử lý các quy trình đặc thù; một cấu hình khác dùng SSIS cho nguồn Microsoft và Python cho phần còn lại. Cách tổ chức này tận dụng thế mạnh từng công cụ, song làm tăng việc tích hợp và khó khăn khi quan sát, quản trị luồng qua nhiều thành phần.
 
 ## 6.8. Chi phí và đội ngũ
 
-Không thể đưa con số chi phí cụ thể vì phụ thuộc hợp đồng, quy mô, khu vực và thời điểm, nhưng có thể phân tích cơ cấu. **Chi phí giấy phép** trả theo năm hoặc dự án, cố định và dễ dự đoán nhưng tăng khi gia hạn hoặc mở rộng. **Chi phí sử dụng** trả theo khối lượng hoặc tài nguyên, linh hoạt nhưng khó dự đoán khi dữ liệu tăng hoặc job chạy lâu do lỗi cấu hình. **Chi phí lao động** gồm phát triển, vận hành, bảo trì và xử lý sự cố, thường là lớn nhất và hay bị đánh giá thấp vì không xuất hiện trên hóa đơn. **Chi phí chuyển đổi** gồm viết lại logic, đào tạo lại và gián đoạn, thường cao với công cụ có logic nằm trong metadata độc quyền.
+Giá phụ thuộc hợp đồng, quy mô, khu vực và thời điểm, nên nhóm chỉ phân tích cơ cấu. **Chi phí giấy phép** theo năm hoặc dự án thường cố định, dễ dự đoán nhưng tăng khi gia hạn hoặc mở rộng. **Chi phí sử dụng** theo khối lượng, tài nguyên linh hoạt hơn song khó dự đoán khi dữ liệu tăng hay job kéo dài do cấu hình sai. **Chi phí lao động** gồm phát triển, vận hành, bảo trì, xử lý sự cố; thường lớn nhất nhưng dễ bị đánh giá thấp vì không hiện trên hóa đơn. **Chi phí chuyển đổi** gồm viết lại logic, đào tạo lại và gián đoạn, có thể cao khi logic nằm trong metadata độc quyền.
 
-Về đội ngũ, giải pháp tự viết cần người biết lập trình, hiểu cơ sở dữ liệu và đọc log; công cụ trực quan cần người hiểu nghiệp vụ, không nhất thiết biết lập trình sâu; dịch vụ cloud cần người hiểu kiến trúc cloud, bảo mật và chi phí. Không lựa chọn nào miễn phí về nhân lực, chỉ khác loại kỹ năng.
+Yêu cầu nhân lực cũng thay đổi theo lựa chọn công cụ. Tự viết cần kỹ năng lập trình, hiểu cơ sở dữ liệu và đọc log; công cụ trực quan thiên về hiểu nghiệp vụ mà không nhất thiết đòi hỏi lập trình sâu. Dịch vụ cloud cần kiến thức kiến trúc cloud, bảo mật và quản lý chi phí. Như vậy, giảm công viết mã không đồng nghĩa loại bỏ nhu cầu nhân lực, mà có thể chuyển sang một nhóm kỹ năng khác.
 
 ## 6.9. Nhận định cho bối cảnh đồ án
 
-Trong đồ án môn học, giải pháp tự viết phù hợp vì ba lý do. Thứ nhất, mục tiêu là hiểu cơ chế ETL, không chỉ vận hành công cụ; tự cài đặt SCD2, watermark, khóa và kiểm chứng giúp hiểu những vấn đề công cụ che giấu. Thứ hai, quy mô dữ liệu nhỏ, không cần khả năng mở rộng của nền tảng thương mại; dùng Informatica hay Glue cho 120 dòng là không tương xứng. Thứ ba, tự viết cho phép kiểm thử toàn bộ logic bằng công cụ quen thuộc, phù hợp yêu cầu môn học.
+Đối với đồ án, nhóm bảo vệ lựa chọn tự viết trên ba căn cứ. Việc tự cài SCD2, watermark, khóa và kiểm chứng buộc người thực hiện hiểu các cơ chế thường được công cụ che đi, phù hợp mục tiêu học tập. Quy mô nhỏ cũng chưa đòi hỏi sức mở rộng của nền tảng thương mại; dùng Informatica hay Glue cho 120 dòng có thể không tương xứng. Hơn nữa, logic tự viết có thể được kiểm thử bằng công cụ quen thuộc, đáp ứng yêu cầu môn học.
 
-Tuy nhiên, tự viết không phải lựa chọn đúng cho mọi trường hợp. Ở môi trường thực tế, phần lớn tổ chức dùng công cụ có sẵn hoặc dịch vụ cloud vì chi phí lao động và yêu cầu quản trị lớn hơn nhiều so với một đồ án.
+Lập luận trên có giới hạn ở điều kiện đồ án. Trong thực tế, phần lớn tổ chức sử dụng công cụ sẵn có hoặc dịch vụ cloud khi chi phí lao động và yêu cầu quản trị vượt xa phạm vi một bài tập. Nhóm không xem thành công của giải pháp hiện tại là căn cứ đủ để khuyến nghị tự viết cho mọi tổ chức.
 
 
 # Chương 7. KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
 
 ## 7.1. Kết quả đạt được
 
-Đề tài đã xây dựng một quy trình ETL hoàn chỉnh cho hai nguồn sinh viên và thanh toán, đáp ứng các mục tiêu ở Chương 1.
+Quy trình đã được triển khai cho hai nguồn sinh viên và thanh toán. Đối chiếu với mục tiêu tại Chương 1, nhóm đánh giá kết quả trong phạm vi chức năng và các tình huống đã kiểm chứng dưới đây.
 
-**Về chức năng**, quy trình thực hiện toàn bộ luồng từ trích xuất, chuẩn hóa, khử trùng lặp, nạp chiều SCD2 và bảng sự kiện, đến ghi reject, tính điểm chất lượng, kiểm chứng sau nạp và dọn dẹp. Quy trình hỗ trợ ba chế độ chạy, ba tình huống lỗi mô phỏng và giao diện dòng lệnh thống nhất.
+**Luồng chức năng** bao gồm trích xuất, chuẩn hóa, khử trùng lặp, nạp chiều SCD2 và bảng sự kiện. Reject, điểm chất lượng, kiểm chứng sau nạp và dọn dẹp được tích hợp trong quy trình. Giao diện dòng lệnh thống nhất hỗ trợ ba chế độ chạy và ba tình huống lỗi mô phỏng.
 
-**Về tính đúng đắn**, lần chạy thứ hai không làm thay đổi số dòng chiều và sự kiện, chứng minh tính lặp lại. Ba tình huống lỗi đều kết thúc với dữ liệu phân tích không đổi, chứng minh giao dịch và cuộn lại hoạt động đúng. Thí nghiệm SCD2 cho thấy phiên bản cũ được đóng thay vì bị xóa và phiên bản mới mở với số phiên bản tăng.
+**Bằng chứng về tính đúng đắn** thể hiện ở lần chạy thứ hai: số dòng chiều và sự kiện không đổi, phù hợp yêu cầu lặp lại. Cả ba tình huống lỗi đều giữ nguyên dữ liệu phân tích, cho thấy giao dịch và cuộn lại hoạt động theo thiết kế trong các tình huống đó. Thí nghiệm SCD2 còn ghi nhận bản cũ được đóng, giữ lại và bản mới được mở với số phiên bản tăng.
 
-**Về kiểm chứng**, bộ kiểm thử có 473 trường hợp, trong đó 457 đạt và 16 bỏ qua; kịch bản nghiệm thu T01–T16 đạt 16/16 trên lược đồ tách biệt. Các con số được ghi lại trong artifact của từng lần chạy, không phải ước lượng.
+**Kết quả kiểm chứng** gồm 473 trường hợp, với 457 đạt và 16 bỏ qua. Kịch bản nghiệm thu T01-T16 đạt 16/16 trên lược đồ tách biệt. Các số liệu được lưu trong artifact từng lần chạy để đối chiếu, không được suy ra từ ước lượng.
 
-**Về hiệu năng**, benchmark 10.000 giao dịch cho thông lượng nạp gần 9.000 dòng/giây và bộ nhớ đỉnh 67,2 MiB trên máy cá nhân, đủ cho quy mô bài toán và còn dư địa tăng.
+**Phép đo hiệu năng** với 10.000 giao dịch đạt thông lượng nạp gần 9.000 dòng/giây, dùng bộ nhớ đỉnh 67,2 MiB trên máy cá nhân. Kết quả đáp ứng quy mô bài toán hiện tại và gợi ý khả năng tăng quy mô, dù chưa chứng minh hiệu năng ở tập dữ liệu lớn hơn.
 
-**Về hiểu biết**, đề tài đã hệ thống hóa các khái niệm nền tảng — ETL và ELT, SCD, watermark, idempotency, kiểm toán batch, khóa tương tranh — và gắn chúng với quyết định cụ thể trong mã nguồn. Đây là kết quả quan trọng nhất về học tập, vì nó cho phép áp dụng vào bài toán khác thay vì chỉ ghi nhớ định nghĩa.
+**Kết quả học tập** nằm ở việc gắn ETL, ELT, SCD, watermark, idempotency, kiểm toán batch và khóa tương tranh với quyết định trong mã nguồn. Nhóm xem khả năng giải thích các quyết định ấy là căn cứ để vận dụng sang bài toán khác, thay vì dừng ở ghi nhớ định nghĩa.
 
 ## 7.2. Hạn chế
 
-**Thứ nhất, quy mô dữ liệu nhỏ.** Phép đo chính chạy trên 120 dòng; benchmark đến 10.000 giao dịch. Chưa có bằng chứng về hành vi khi dữ liệu lên hàng triệu dòng, đặc biệt thời gian giữ khóa, bộ nhớ và thời gian nạp.
+**Giới hạn về quy mô dữ liệu.** Phép đo chính dùng 120 dòng; benchmark mới đến 10.000 giao dịch. Chưa có bằng chứng về thời gian giữ khóa, bộ nhớ và thời gian nạp khi dữ liệu tăng lên hàng triệu dòng.
 
-**Thứ hai, chưa hỗ trợ CDC.** Trích xuất tăng dần dựa trên `updated_at`, không dựa trên binlog, nên bỏ sót thay đổi không cập nhật cột này, ví dụ xóa cứng hoặc cập nhật trực tiếp bằng SQL không qua ứng dụng.
+**Khoảng trống về CDC.** Trích xuất tăng dần hiện dựa trên `updated_at`, chưa đọc binlog. Những thay đổi không cập nhật cột này có thể bị bỏ sót, chẳng hạn xóa cứng hoặc cập nhật SQL trực tiếp ngoài ứng dụng.
 
-**Thứ ba, chưa xử lý xóa.** Khi sinh viên bị xóa khỏi nguồn, kho vẫn giữ phiên bản cũ và không có cờ đánh dấu đã xóa. Điều này bảo toàn lịch sử nhưng có thể gây hiểu nhầm trong báo cáo hiện hành.
+**Xử lý xóa chưa được triển khai.** Kho tiếp tục giữ phiên bản cũ khi sinh viên bị xóa ở nguồn và chưa có cờ đánh dấu đã xóa. Giữ lịch sử là một lợi ích, nhưng thiếu phân biệt trạng thái xóa có thể gây hiểu nhầm khi lập báo cáo hiện hành.
 
-**Thứ tư, chưa có giao diện và phân quyền.** Quy trình chỉ có giao diện dòng lệnh, không phân quyền theo vai trò, không kiểm toán truy cập.
+**Giao diện và kiểm soát truy cập còn hạn chế.** Người dùng làm việc qua dòng lệnh; quy trình chưa phân quyền theo vai trò và chưa kiểm toán truy cập.
 
-**Thứ năm, chưa đo độ phủ dòng.** Môi trường đo không có công cụ đo độ phủ; báo cáo chỉ trình bày độ phủ theo chức năng.
+**Thiếu số đo độ phủ dòng.** Môi trường đo chưa có công cụ tương ứng. Báo cáo chỉ mô tả phạm vi chức năng được kiểm thử, chưa thể dùng thay cho tỷ lệ dòng mã được thực thi.
 
-Ngoài ra, một số giới hạn thuộc phạm vi đồ án: chưa triển khai cloud, chưa có điều phối tự động, chưa có cảnh báo khi batch lỗi và chưa mã hóa dữ liệu nhạy cảm.
+Phạm vi đồ án cũng chưa bao gồm triển khai cloud, điều phối tự động, cảnh báo khi batch lỗi và mã hóa dữ liệu nhạy cảm. Đây là những phần còn lại khi xem xét đưa quy trình sang môi trường vận hành rộng hơn.
 
 ## 7.3. Hướng phát triển
 
-**Ngắn hạn:** bổ sung đo độ phủ với ngưỡng tối thiểu; gửi cảnh báo khi batch lỗi hoặc điểm chất lượng dưới ngưỡng; thêm lịch chạy định kỳ kèm chống chạy trùng; đưa benchmark vào bộ kiểm thử để phát hiện suy giảm hiệu năng.
+**Ngắn hạn:** nhóm đề xuất bổ sung đo độ phủ với ngưỡng tối thiểu, cảnh báo khi batch lỗi hoặc điểm chất lượng dưới ngưỡng. Lịch chạy định kỳ cần đi cùng chống chạy trùng; benchmark có thể được đưa vào bộ kiểm thử để phát hiện suy giảm hiệu năng.
 
-**Trung hạn:** hỗ trợ CDC bằng binlog MySQL để bắt thay đổi theo thời gian thực; xử lý xóa mềm với cột `is_deleted` và quy tắc đóng phiên bản; mở rộng mô hình với chiều học kỳ, chiều khoa và bảng tổng hợp; tách lớp điều phối sang Airflow; đóng gói triển khai bằng Docker Compose.
+**Trung hạn:** hỗ trợ CDC qua binlog MySQL để bắt thay đổi theo thời gian thực, đồng thời xử lý xóa mềm bằng `is_deleted` và quy tắc đóng phiên bản. Mô hình có thể mở rộng thêm chiều học kỳ, chiều khoa, bảng tổng hợp. Tách điều phối sang Airflow và đóng gói bằng Docker Compose là các hướng triển khai tiếp theo.
 
-**Dài hạn:** thiết kế lại bước nạp để chạy song song theo phân vùng, hướng đến hàng triệu dòng; bổ sung lineage, catalog, phân quyền và kiểm toán truy cập; mã hóa hoặc che giấu trường nhạy cảm; tự động phát hiện bất thường theo phân bố dữ liệu thay vì chỉ ngưỡng cố định.
+**Dài hạn:** bước nạp cần được thiết kế lại nếu chạy song song theo phân vùng và hướng đến hàng triệu dòng. Nhóm đề xuất bổ sung lineage, catalog, phân quyền, kiểm toán truy cập; mã hóa hoặc che giấu trường nhạy cảm. Phát hiện bất thường theo phân bố dữ liệu cũng là hướng cần khảo sát để bổ sung cho ngưỡng cố định.
 
 ## 7.4. Bài học kinh nghiệm
 
-**Hợp đồng dữ liệu phải có trước mã nguồn.** Chốt quy tắc chuẩn hóa, mã lỗi và trạng thái batch trong văn bản trước khi viết mã giúp tránh nhiều lần sửa logic và cho phép viết kiểm thử độc lập với cách cài đặt.
+**Xác định hợp đồng dữ liệu trước khi viết mã.** Từ quá trình thực hiện, nhóm nhận thấy việc thống nhất quy tắc chuẩn hóa, mã lỗi và trạng thái batch bằng văn bản giúp giảm sửa đổi logic. Hợp đồng còn tạo căn cứ viết kiểm thử độc lập với cách cài đặt.
 
-**Tính lặp lại khó hơn vẻ ngoài.** Chạy lại cùng dữ liệu nghe đơn giản nhưng cần kết hợp khóa nghiệp vụ, so sánh thời điểm nguồn, upsert và ghi nhận stale; thiếu một yếu tố, kết quả sẽ sai trong tình huống hiếm.
+**Kiểm chứng tính lặp lại ở nhiều điều kiện.** Chạy lại cùng dữ liệu đòi hỏi phối hợp khóa nghiệp vụ, so sánh thời điểm nguồn, upsert và ghi nhận stale. Thiếu một cơ chế có thể dẫn đến sai lệch ở tình huống ít gặp, dù lần nạp đầu vẫn thành công.
 
-**Reject là dữ liệu, không phải rác.** Bản ghi bị loại cần lưu đầy đủ, có mã lý do và truy vết về dòng nguồn; khi có sự cố, bảng reject là nguồn thông tin chính.
+**Giữ reject như dữ liệu phục vụ điều tra.** Dòng bị loại cần được lưu đầy đủ, kèm mã lý do và liên kết về dòng nguồn. Trong các tình huống sự cố, bảng reject là căn cứ chính để nhóm giải thích phần dữ liệu không được nạp.
 
-**Kiểm thử hạ tầng kiểm thử là cần thiết.** Cơ chế cách ly và tripwire không kiểm tra nghiệp vụ nhưng bảo vệ dữ liệu dùng chung và giúp kết quả kiểm thử đáng tin — hạng mục dễ bị bỏ qua nhất trong dự án nhỏ.
+**Kiểm tra cả hạ tầng kiểm thử.** Cách ly và tripwire không trực tiếp kiểm tra nghiệp vụ, nhưng bảo vệ dữ liệu dùng chung và tạo căn cứ tin cậy cho kết quả đo. Kinh nghiệm này cho thấy hạ tầng kiểm thử cũng cần được kiểm chứng trong dự án nhỏ.
 
 ## 7.5. Kết luận
 
-Một quy trình ETL đúng đắn không chỉ là di chuyển dữ liệu từ A sang B. Nó là sự kết hợp của hợp đồng dữ liệu rõ ràng, mô hình đích phù hợp, cơ chế bảo vệ tính lặp lại, kiểm toán đầy đủ và kiểm thử đáng tin cậy. Những yếu tố này không phụ thuộc công cụ; chúng đúng với một script Python nhỏ cũng như với một nền tảng thương mại.
+Kết quả đồ án cho thấy việc di chuyển dữ liệu từ A sang B chưa đủ để đánh giá một quy trình ETL. Nhóm cần xét đồng thời hợp đồng dữ liệu, sự phù hợp của mô hình đích, cơ chế chạy lại, dấu vết kiểm toán và bằng chứng kiểm thử. Các yêu cầu ấy vẫn cần được đặt ra khi thay script Python bằng nền tảng thương mại; công cụ không tự quyết định quy tắc nghiệp vụ của bài toán.
 
-Trong phạm vi của mình, giải pháp đã đáp ứng các mục tiêu đề ra và để lại bộ bằng chứng có thể kiểm chứng. Những hạn chế đã được nêu rõ cùng hướng phát triển cụ thể, làm cơ sở để tiếp tục mở rộng cho quy mô lớn hơn và nhiều nguồn dữ liệu hơn.
+Trong phạm vi đã xác định, giải pháp đáp ứng mục tiêu và có bằng chứng để kiểm tra lại. Hạn chế về quy mô, vận hành và kiểm thử giới hạn khả năng suy rộng. Những khoảng trống này là căn cứ cho các hướng phát triển khi mở rộng dữ liệu và nguồn.
 
 ## 7.6. Ghi nhận sử dụng công cụ AI
 
-Nhóm có sử dụng trợ lý AI (Claude Code) trong quá trình soạn tài liệu, rà soát mã nguồn, sinh bảng từ artifact và kiểm tra tính nhất quán của số liệu giữa báo cáo với `docs/evidence/`. Công cụ được dùng như phương tiện hỗ trợ: gợi ý cách diễn đạt, đối chiếu số liệu và phát hiện chỗ thiếu quán giữa các chương, không thay thế việc phân tích của nhóm.
+Nhóm đã sử dụng trợ lý AI (Claude Code) khi soạn tài liệu, rà soát mã nguồn, sinh bảng từ artifact và đối chiếu số liệu với `docs/evidence/`. Công cụ hỗ trợ gợi ý diễn đạt, kiểm tra số liệu và phát hiện chỗ thiếu nhất quán giữa các chương. Việc phân tích và quyết định nội dung vẫn do nhóm thực hiện.
 
-Mọi nội dung do AI đề xuất đều được đối chiếu lại với mã nguồn, tài liệu trong `docs/evidence/` và lần chạy thật trên lược đồ tách biệt; nhóm không nộp nguyên văn output của AI mà không kiểm chứng. Các quyết định kiến trúc, lựa chọn thiết kế và số liệu cuối cùng thuộc trách nhiệm của nhóm.
+Những đề xuất của AI đều được nhóm đối chiếu với mã nguồn, tài liệu trong `docs/evidence/` và lần chạy thật trên lược đồ tách biệt trước khi sử dụng. Nhóm không đưa nguyên văn output chưa kiểm chứng vào bài nộp và chịu trách nhiệm về quyết định kiến trúc, lựa chọn thiết kế cũng như số liệu cuối cùng.
 
 # TÀI LIỆU THAM KHẢO
 
@@ -1117,9 +1117,9 @@ Mọi nội dung do AI đề xuất đều được đối chiếu lại với m
 
 # PHỤ LỤC A. HƯỚNG DẪN CHẠY
 
-**Yêu cầu:** Python 3.11 trở lên; MySQL 8.0 trở lên; các gói trong `requirements.txt`; quyền ghi thư mục artifact.
+**Yêu cầu:** môi trường cần Python 3.11 trở lên, MySQL 8.0 trở lên và các gói trong `requirements.txt`. Người chạy phải có quyền ghi thư mục artifact.
 
-**Dựng cơ sở dữ liệu:**
+**Dựng cơ sở dữ liệu:** thực hiện các lệnh theo thứ tự dưới đây:
 
 ```bash
 docker compose up -d mysql
@@ -1130,7 +1130,7 @@ mysql -h 127.0.0.1 -u root -p < sql/warehouse/02_incremental.sql
 mysql -h 127.0.0.1 -u root -p < sql/warehouse/02_scd2.sql
 ```
 
-**Cấu hình:** đặt mật khẩu trong biến môi trường, không đặt trong tệp:
+**Cấu hình:** cung cấp mật khẩu qua biến môi trường, sau đó dùng `doctor` kiểm tra; không lưu mật khẩu trong tệp cấu hình:
 
 ```bash
 export SOURCE_PASSWORD='...'
@@ -1138,7 +1138,7 @@ export TARGET_PASSWORD='...'
 python -m etl doctor --config config/etl.yaml
 ```
 
-**Chạy batch:**
+**Chạy batch:** chọn chế độ đầy đủ, tăng dần hoặc chạy thử theo nhu cầu:
 
 ```bash
 python -m etl run --config config/etl.yaml --mode full
@@ -1146,7 +1146,7 @@ python -m etl run --config config/etl.yaml --mode incremental
 python -m etl run --config config/etl.yaml --mode dry-run
 ```
 
-**Kiểm chứng và truy vết:**
+**Kiểm chứng và truy vết:** sử dụng mã batch hoặc mã sinh viên để tra cứu; lệnh cuối xem xu hướng chất lượng:
 
 ```bash
 python -m etl verify --batch-id <batch_id> --config config/etl.yaml
@@ -1154,7 +1154,7 @@ python -m etl trace --ma-sv SV005 --config config/etl.yaml
 python -m etl dq-trend --last 5 --config config/etl.yaml
 ```
 
-**Kiểm thử và nghiệm thu:**
+**Kiểm thử và nghiệm thu:** thiết lập biến cách ly cùng lược đồ đo trước khi chạy các lệnh kiểm thử:
 
 ```bash
 export ETL_TEST_ISOLATED=1
@@ -1165,7 +1165,7 @@ python -m pytest tests -q -m "not integration"
 python scripts/acceptance.py
 ```
 
-**Dọn dẹp:** luôn chạy thử trước khi xóa:
+**Dọn dẹp:** xem danh sách bằng chế độ chạy thử trước khi thực hiện xóa:
 
 ```bash
 python -m etl retention --config config/etl.yaml --keep 10 --dry-run

@@ -1060,6 +1060,12 @@ Một quy trình ETL đúng đắn không chỉ là di chuyển dữ liệu từ
 
 Trong phạm vi của mình, giải pháp đã đáp ứng các mục tiêu đề ra và để lại bộ bằng chứng có thể kiểm chứng. Những hạn chế đã được nêu rõ cùng hướng phát triển cụ thể, làm cơ sở để tiếp tục mở rộng cho quy mô lớn hơn và nhiều nguồn dữ liệu hơn.
 
+## 7.6. Ghi nhận sử dụng công cụ AI
+
+Nhóm có sử dụng trợ lý AI (Claude Code) trong quá trình soạn tài liệu, rà soát mã nguồn, sinh bảng từ artifact và kiểm tra tính nhất quán của số liệu giữa báo cáo với `docs/evidence/`. Công cụ được dùng như phương tiện hỗ trợ: gợi ý cách diễn đạt, đối chiếu số liệu và phát hiện chỗ thiếu quán giữa các chương, không thay thế việc phân tích của nhóm.
+
+Mọi nội dung do AI đề xuất đều được đối chiếu lại với mã nguồn, tài liệu trong `docs/evidence/` và lần chạy thật trên lược đồ tách biệt; nhóm không nộp nguyên văn output của AI mà không kiểm chứng. Các quyết định kiến trúc, lựa chọn thiết kế và số liệu cuối cùng thuộc trách nhiệm của nhóm.
+
 # TÀI LIỆU THAM KHẢO
 
 [1] R. Kimball và M. Ross, *The Data Warehouse Toolkit: The Definitive Guide to Dimensional Modeling*, 3rd ed., Hoboken, NJ: Wiley, 2013.

@@ -184,13 +184,13 @@ Nhu cầu xác định hồ sơ sinh viên tại thời điểm giao dịch dẫ
 
 Tính idempotent được hiểu là thực hiện nhiều lần vẫn cho kết quả như thực hiện một lần. Yêu cầu này xuất phát từ những tình huống vận hành cụ thể: batch dừng giữa chừng, lịch chạy kích hoạt trùng hoặc người vận hành chạy lại để kiểm tra. Trong đồ án, ràng buộc duy nhất trên khóa nghiệp vụ được kết hợp với upsert thay cho xóa toàn bộ. So sánh `source_updated_at` giúp nhận diện bản ghi cũ để bỏ qua và ghi mã `STALE_RECORD`.
 
-Watermark đánh dấu phần dữ liệu đã xử lý thành công, thường bằng `updated_at` lớn nhất của lần chạy trước. Nhóm đặt ba điều kiện: chỉ cập nhật sau thành công, không cho mốc giảm và đọc chồng lấn để bắt bản ghi đến muộn. Mỗi nguồn có một dòng trong `etl_watermark`; đọc từ `watermark − overlap`, ghi bằng `GREATEST` trong cùng giao dịch đánh dấu thành công. Do phần đọc chồng lấn có dữ liệu đã xử lý, watermark phải được xét cùng tính lặp lại.
+Watermark đánh dấu phần dữ liệu đã xử lý thành công, thường bằng `updated_at` lớn nhất của lần chạy trước. Nhóm đặt ba điều kiện: chỉ cập nhật sau thành công, không cho mốc giảm và đọc chồng lấn để bắt bản ghi đến muộn. Mỗi nguồn có một dòng trong `etl_watermark`; đọc từ `watermark − overlap`, ghi bằng `GREATEST` trong cùng transaction đánh dấu thành công. Do phần đọc chồng lấn có dữ liệu đã xử lý, watermark phải được xét cùng tính lặp lại.
 
-## 2.8. Kiểm toán batch, giao dịch và khóa tương tranh
+## 2.8. Kiểm toán batch, transaction và khóa tương tranh
 
 Mỗi lần chạy để lại dấu vết kiểm toán về thời điểm, chế độ, số dòng đọc, nạp, loại và trạng thái kết thúc. Bảng `etl_batch` sử dụng các trạng thái `RUNNING`, `SUCCESS`, `FAILED`. Landing, báo cáo chất lượng, reject, bộ đếm và nhật ký được đặt trong thư mục artifact riêng của batch, làm căn cứ cho chẩn đoán và nghiệm thu.
 
-Giao dịch được dùng để tránh lưu dữ liệu phân tích ở trạng thái nạp dở. Nhóm nạp chiều và sự kiện trong cùng một giao dịch, còn batch và reject được ghi bằng kết nối tự cam kết riêng. Sự tách biệt này giữ lại thông tin lỗi ngay cả khi giao dịch nạp bị cuộn lại.
+Transaction (giao dịch cơ sở dữ liệu) được dùng để tránh lưu dữ liệu phân tích ở trạng thái nạp dở. Nhóm nạp chiều và sự kiện trong cùng một transaction, còn batch và reject được ghi bằng kết nối autocommit riêng. Sự tách biệt này giữ lại thông tin lỗi ngay cả khi transaction nạp bị rollback (hoàn tác các thay đổi chưa commit).
 
 Hai tiến trình đồng thời có thể đọc cùng một watermark và tạo kết quả sai. Để kiểm soát tình huống đó, nhóm dùng khóa tư vấn MySQL (`GET_LOCK`/`RELEASE_LOCK`); theo tài liệu MySQL [4], khóa gắn với phiên kết nối và được giải phóng khi phiên kết thúc. Chính sách thử lại cũng giới hạn phạm vi: chỉ áp dụng cho các mã `1205`, `1213`, `2006`, `2013`, với thời gian chờ tăng theo cấp số nhân kèm nhiễu ngẫu nhiên.
 
@@ -254,7 +254,7 @@ Nhóm tổ chức kiến trúc thành ba tầng dữ liệu, đi kèm một tầ
 
 ![Hình 3.1: Kiến trúc ba tầng của quy trình ETL](figures/fig-3-1.png)
 
-Quy trình nạp cấu hình, lấy khóa tương tranh, tạo batch `RUNNING` và thư mục artifact, rồi đọc watermark nếu chạy tăng dần. Hai nguồn được trích xuất vào landing và staging. Sinh viên được biến đổi trước, sau đó tập mã sinh viên đã biết được thu thập để biến đổi thanh toán. Tiếp đến là ghi reject, tính điểm chất lượng, áp ngưỡng và nạp chiều, sự kiện trong một giao dịch. Cuối cùng, quy trình đọc lại stale, ghi artifact, kiểm chứng nếu bật, đánh dấu `SUCCESS` cùng cập nhật watermark và giải phóng khóa.
+Quy trình nạp cấu hình, lấy khóa tương tranh, tạo batch `RUNNING` và thư mục artifact, rồi đọc watermark nếu chạy tăng dần. Hai nguồn được trích xuất vào landing và staging. Sinh viên được biến đổi trước, sau đó tập mã sinh viên đã biết được thu thập để biến đổi thanh toán. Tiếp đến là ghi reject, tính điểm chất lượng, áp ngưỡng và nạp chiều, sự kiện trong một transaction. Cuối cùng, quy trình đọc lại stale, ghi artifact, kiểm chứng nếu bật, đánh dấu `SUCCESS` cùng cập nhật watermark và giải phóng khóa.
 
 Thứ tự xử lý thể hiện sự đánh đổi giữa lưu dấu vết và cam kết dữ liệu. Reject được ghi trước bước nạp để vẫn còn căn cứ chẩn đoán khi nạp lỗi. Watermark lại chỉ được cập nhật ở cuối, tránh việc batch thất bại làm bỏ qua phần dữ liệu chưa xử lý thành công.
 
@@ -422,7 +422,7 @@ Mỗi module được giao một trách nhiệm hẹp để nhóm có thể ki�
 | Module | Trách nhiệm |
 |---|---|
 | `etl/config.py` | Đọc YAML, biến môi trường, kiểm tra kiểu |
-| `etl/db.py` | Quản lý kết nối MySQL và giao dịch |
+| `etl/db.py` | Quản lý kết nối MySQL và transaction |
 | `etl/extract.py` | Đọc CSV và MySQL, ghi landing, nạp staging |
 | `etl/csv_utils.py` | Kiểm tra tiêu đề, xử lý BOM, băm tệp |
 | `etl/rules.py` | Quy tắc chuẩn hóa trường |
@@ -483,11 +483,11 @@ Giá trị cấu hình được lấy theo thứ tự ưu tiên tăng dần: m�
 
 Đối với mật khẩu, nhóm dùng `SOURCE_PASSWORD`, `TARGET_PASSWORD` hoặc tệp được trỏ bởi biến môi trường thay vì ghi vào YAML. Lệnh `doctor` chỉ kiểm tra sự hiện diện của các biến cần thiết, không in giá trị của chúng.
 
-## 4.4. Giao dịch và cuộn lại
+## 4.4. Transaction và rollback
 
-Nhóm tách hai loại ghi theo yêu cầu phục hồi. **Ghi vận hành** gồm `etl_batch`, `etl_reject` và artifact; phần ghi cơ sở dữ liệu dùng kết nối tự cam kết riêng để giữ dấu vết khi nạp lỗi. **Ghi dữ liệu phân tích** gồm `dim_sinh_vien` và `fact_thanh_toan` trong cùng giao dịch, chiều trước, sự kiện sau. Nếu nạp sự kiện lỗi, thay đổi ở chiều cũng cuộn lại. Thiết kế đặt tính nguyên tử của kho cạnh yêu cầu giữ bằng chứng sự cố.
+Nhóm tách hai loại ghi theo yêu cầu phục hồi. **Ghi vận hành** gồm `etl_batch`, `etl_reject` và artifact; phần ghi cơ sở dữ liệu dùng kết nối autocommit riêng để giữ dấu vết khi nạp lỗi. **Ghi dữ liệu phân tích** gồm `dim_sinh_vien` và `fact_thanh_toan` trong cùng transaction, chiều trước, sự kiện sau. Nếu nạp sự kiện lỗi, thay đổi ở chiều cũng được hoàn tác khi rollback. Thiết kế đặt tính nguyên tử của kho cạnh yêu cầu giữ bằng chứng sự cố.
 
-Trong giao dịch nạp, phiên bản cũ được đóng trước khi phiên bản mới được chèn. Đảo thứ tự có thể tạm thời vi phạm điều kiện "một phiên bản mở" và khiến cơ sở dữ liệu từ chối câu lệnh. Nhóm dùng chế độ `mid_load` để kiểm chứng lỗi giữa chừng; kết quả tại Chương 5 ghi nhận số dòng chiều và sự kiện không đổi sau cuộn lại.
+Trong transaction nạp, phiên bản cũ được đóng trước khi phiên bản mới được chèn. Đảo thứ tự có thể tạm thời vi phạm điều kiện "một phiên bản mở" và khiến cơ sở dữ liệu từ chối câu lệnh. Nhóm dùng chế độ `mid_load` để kiểm chứng lỗi giữa chừng; kết quả tại Chương 5 ghi nhận số dòng chiều và sự kiện không đổi sau rollback.
 
 ## 4.5. Nạp theo lô với `executemany`
 
@@ -503,7 +503,7 @@ def _executemany_chunks(cursor, sql, rows, chunk_size=_BATCH_SIZE):
         cursor.executemany(sql, chunk)
 ```
 
-Kích thước lô là điểm cân bằng giữa số vòng trao đổi, nhu cầu bộ nhớ và thời gian giữ khóa. Phép đo với dữ liệu mẫu 10.000 dòng cho thấy lô 1.000 đạt thông lượng nạp gần 9.000 dòng/giây (Chương 5). `executemany` không tự chia nhỏ câu lệnh; một lô vi phạm ràng buộc sẽ bị từ chối và giao dịch cuộn lại. Vì dữ liệu đã được kiểm tra trước nạp, nhóm xem tình huống đó là bất thường cần điều tra, thay vì tiếp tục bỏ qua lỗi.
+Kích thước lô là điểm cân bằng giữa số vòng trao đổi, nhu cầu bộ nhớ và thời gian giữ khóa. Phép đo với dữ liệu mẫu 10.000 dòng cho thấy lô 1.000 đạt thông lượng nạp gần 9.000 dòng/giây (Chương 5). `executemany` không tự chia nhỏ câu lệnh; một lô vi phạm ràng buộc sẽ bị từ chối và transaction bị rollback. Vì dữ liệu đã được kiểm tra trước nạp, nhóm xem tình huống đó là bất thường cần điều tra, thay vì tiếp tục bỏ qua lỗi.
 
 ## 4.6. Thuật toán SCD Type 2
 
@@ -651,7 +651,7 @@ Với cấu hình sinh tự động trên lược đồ tách biệt, kịch b�
 | T11 | Xu hướng chất lượng | Đạt | Bảng 5 dòng; cả hai mã batch của lần 1 và lần 2 đều xuất hiện |
 | T12 | Kiểm thử thay đổi lược đồ | Đạt | 7 passed trong 0,26 giây |
 
-Ba kịch bản lỗi đều giữ nguyên dữ liệu phân tích. T05 ghi `FAILED`, không nạp dòng nào, cho thấy lỗi kết nối được phát hiện trước khi mở giao dịch dữ liệu. T06 dừng bằng `INVALID_HEADER`, nêu tiêu đề mong đợi và nhận được; staging không đổi. Với T07, lỗi sau khi đã ghi một phần dữ liệu vẫn không làm đổi số dòng chiều, sự kiện, phù hợp yêu cầu cuộn lại. Đây là bằng chứng cho các tình huống đã thử, chưa đủ suy rộng sang mọi sự cố.
+Ba kịch bản lỗi đều giữ nguyên dữ liệu phân tích. T05 ghi `FAILED`, không nạp dòng nào, cho thấy lỗi kết nối được phát hiện trước khi mở transaction dữ liệu. T06 dừng bằng `INVALID_HEADER`, nêu tiêu đề mong đợi và nhận được; staging không đổi. Với T07, lỗi sau khi đã ghi một phần dữ liệu vẫn không làm đổi số dòng chiều, sự kiện, phù hợp yêu cầu rollback. Đây là bằng chứng cho các tình huống đã thử, chưa đủ suy rộng sang mọi sự cố.
 
 ## 5.4. Một batch thật và các số đếm
 
@@ -981,7 +981,7 @@ Quy trình đã được triển khai cho hai nguồn sinh viên và thanh toán
 
 **Luồng chức năng** bao gồm trích xuất, chuẩn hóa, khử trùng lặp, nạp chiều SCD2 và bảng sự kiện. Reject, điểm chất lượng, kiểm chứng sau nạp và dọn dẹp được tích hợp trong quy trình. Giao diện dòng lệnh thống nhất hỗ trợ ba chế độ chạy và ba tình huống lỗi mô phỏng.
 
-**Bằng chứng về tính đúng đắn** thể hiện ở lần chạy thứ hai: số dòng chiều và sự kiện không đổi, phù hợp yêu cầu lặp lại. Cả ba tình huống lỗi đều giữ nguyên dữ liệu phân tích, cho thấy giao dịch và cuộn lại hoạt động theo thiết kế trong các tình huống đó. Thí nghiệm SCD2 còn ghi nhận bản cũ được đóng, giữ lại và bản mới được mở với số phiên bản tăng.
+**Bằng chứng về tính đúng đắn** thể hiện ở lần chạy thứ hai: số dòng chiều và sự kiện không đổi, phù hợp yêu cầu lặp lại. Cả ba tình huống lỗi đều giữ nguyên dữ liệu phân tích, cho thấy transaction và rollback hoạt động theo thiết kế trong các tình huống đó. Thí nghiệm SCD2 còn ghi nhận bản cũ được đóng, giữ lại và bản mới được mở với số phiên bản tăng.
 
 **Kết quả kiểm chứng** gồm 473 trường hợp, với 457 đạt và 16 bỏ qua. Kịch bản nghiệm thu T01-T16 đạt 16/16 trên lược đồ tách biệt. Các số liệu được lưu trong artifact từng lần chạy để đối chiếu, không được suy ra từ ước lượng.
 

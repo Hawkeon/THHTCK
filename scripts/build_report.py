@@ -735,9 +735,9 @@ class ReportWriter:
         set_run_font(run, size=size, bold=True, italic=(level == 3))
         self.just_broke = False
 
-    def write_paragraph(self, text):
+    def write_paragraph(self, text, align=WD_ALIGN_PARAGRAPH.JUSTIFY):
         self._consume_break()
-        self._body_paragraph(text)
+        self._body_paragraph(text, align=align)
 
     def write_list(self, text):
         self._consume_break()
@@ -867,6 +867,7 @@ class ReportWriter:
     def build(self):
         blocks = parse_markdown(self.source.read_text(encoding="utf-8"))
         cover_count = 0
+        in_references = False
         for block in blocks:
             if block.kind == "cover":
                 self.write_cover(block.text, first=(cover_count == 0))
@@ -880,13 +881,18 @@ class ReportWriter:
             elif block.kind == "tof":
                 self.write_list_of("H")
             elif block.kind == "h1":
+                in_references = block.text == "TÀI LIỆU THAM KHẢO"
                 self.write_heading(1, block.text)
             elif block.kind == "h2":
                 self.write_heading(2, block.text)
             elif block.kind == "h3":
                 self.write_heading(3, block.text)
             elif block.kind == "paragraph":
-                self.write_paragraph(block.text)
+                self.write_paragraph(
+                    block.text,
+                    align=(WD_ALIGN_PARAGRAPH.LEFT if in_references
+                           else WD_ALIGN_PARAGRAPH.JUSTIFY),
+                )
             elif block.kind == "list":
                 self.write_list(block.text)
             elif block.kind == "quote":

@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS etl_batch (
   run_mode VARCHAR(20) NOT NULL DEFAULT 'FULL',
   status VARCHAR(20) NOT NULL DEFAULT 'RUNNING',
   source_file_hash VARCHAR(64) NULL,
-  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   finished_at DATETIME NULL,
   extracted INT NOT NULL DEFAULT 0,
   valid INT NOT NULL DEFAULT 0,
@@ -140,8 +140,12 @@ CREATE TABLE IF NOT EXISTS etl_reject (
   rule_code VARCHAR(50) NOT NULL,
   reason VARCHAR(255) NOT NULL,
   disposition VARCHAR(20) NOT NULL DEFAULT 'REJECTED',
+  -- Stable identity for load-time stale rejects so a transient retry cannot
+  -- insert the same reject twice. Transform rejects leave it NULL.
+  dedup_key VARCHAR(64) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (reject_id),
+  UNIQUE KEY uq_reject_batch_dedup (batch_id, dedup_key),
   KEY idx_reject_batch (batch_id),
   KEY idx_reject_rule (rule_code),
   KEY idx_reject_source (source),

@@ -400,6 +400,27 @@ def test_missing_table_fails(doctor_env: DoctorEnv):
 
 
 @pytest.mark.integration
+def test_missing_scd2_column_fails(doctor_env: DoctorEnv):
+    """An old SCD1 volume must not pass preflight.
+
+    load.py, trace.py and verify.py require the SCD2 columns, so doctor has to
+    report the missing column instead of letting the next run fail with
+    ``Unknown column 'is_current'``.
+    """
+    with doctor_env.root.cursor() as cursor:
+        cursor.execute(
+            f"ALTER TABLE `{DOCTOR_TARGET}`.dim_sinh_vien DROP COLUMN valid_from"
+        )
+
+    report = run_doctor(settings=doctor_env.settings)
+    tables = _check(report, "tables")
+    assert not tables.ok
+    assert "valid_from" in tables.cause
+    assert "missing columns" in tables.cause
+    assert report.exit_code == 1
+
+
+@pytest.mark.integration
 def test_missing_source_column_fails(doctor_env: DoctorEnv):
     with doctor_env.root.cursor() as cursor:
         cursor.execute(

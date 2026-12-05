@@ -1,12 +1,12 @@
 """Post-load verification tests (read-only integrity checks).
 
-These tests need a MySQL warehouse whose database names end in ``_verify``
-(``edu_dw_verify`` / ``payment_db_verify``). That guard is deliberate: the
-suite truncates the warehouse tables it inspects, so it must never run against
-the shared ``edu_dw`` / ``payment_db`` schemas.
+Isolation comes from the operator's ``ETL_TEST_ISOLATED=1`` opt-in and the
+suite-wide ``preserve_database`` fixture, which snapshots and restores all
+seven warehouse tables around every test. The fixture still empties the
+warehouse inside that snapshot so each test starts clean.
 
 The pipeline tests also need the source ``thanh_toan`` table to hold at least
-one row; they skip with a clear message when the verify source schema is empty.
+one row; they skip with a clear message when the source schema is empty.
 """
 
 from __future__ import annotations
@@ -14,14 +14,18 @@ from __future__ import annotations
 import dataclasses
 import json
 import uuid
+from datetime import date, datetime
 from typing import Any
 
 import pytest
 
+import etl.pipeline as pipeline_module
 from etl.__main__ import main
-from etl.batch import get_batch
+from etl.batch import create_batch, finish_batch, get_batch
 from etl.config import Settings
 from etl.db import source_connection, target_connection
+from etl.load import load_payments
+from etl.models import PaymentCanonical
 from etl.pipeline import run
 from etl.verify import (
     CHECK_CHECKSUM,
@@ -48,20 +52,8 @@ WAREHOUSE_TABLES = (
 )
 
 
-def _require_isolated(settings: Settings) -> None:
-    if not (
-        settings.db.target_db.endswith("_verify")
-        and settings.db.source_db.endswith("_verify")
-    ):
-        pytest.skip(
-            "verification tests require isolated *_verify schemas; set "
-            "SOURCE_DB=payment_db_verify and TARGET_DB=edu_dw_verify"
-        )
-
-
 def _clear_warehouse(settings: Settings) -> None:
-    """Empty only the isolated verify warehouse (source is left alone)."""
-    assert settings.db.target_db.endswith("_verify"), settings.db.target_db
+    """Empty the warehouse inside the per-test restored snapshot."""
     with target_connection(settings, autocommit=True) as connection:
         with connection.cursor() as cursor:
             for table in WAREHOUSE_TABLES:
@@ -77,8 +69,7 @@ def _source_row_count(settings: Settings) -> int:
 
 @pytest.fixture
 def verify_env(settings: Settings):
-    """Clean isolated warehouse per test and require a seeded source."""
-    _require_isolated(settings)
+    """Clean warehouse per test (restored afterwards) with a seeded source."""
     _clear_warehouse(settings)
     if _source_row_count(settings) == 0:
         pytest.skip(
@@ -116,9 +107,12 @@ def _first_fact(settings: Settings, batch_id: str) -> dict[str, Any]:
     with target_connection(settings) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT payment_sk, ma_giao_dich, student_sk, so_tien "
-                "FROM fact_thanh_toan WHERE etl_batch_id = %s "
-                "ORDER BY ma_giao_dich LIMIT 1",
+                "SELECT f.payment_sk, f.ma_giao_dich, f.student_sk, f.so_tien, "
+                "       f.ngay_thanh_toan, f.hoc_ky, f.trang_thai, d.ma_sv "
+                "FROM fact_thanh_toan f "
+                "JOIN dim_sinh_vien d ON d.student_sk = f.student_sk "
+                "WHERE f.etl_batch_id = %s "
+                "ORDER BY f.ma_giao_dich LIMIT 1",
                 (batch_id,),
             )
             row = cursor.fetchone()
@@ -150,6 +144,112 @@ def test_clean_batch_passes_all_checks(verify_env, monkeypatch) -> None:
     assert report.checksum is not None
     assert len(report.checksum) == 64
     assert baseline_path(batch_id, verify_env.paths.artifacts_dir).exists()
+
+
+def test_latest_batch_ignores_failed_runs(verify_env, monkeypatch) -> None:
+    """Chaos leaves FAILED batches behind; a bare verify must ignore them."""
+    batch_id = str(uuid.uuid4())
+    # Take the failed id before _run_pipeline pins uuid.uuid4 to batch_id.
+    failed_id = str(uuid.uuid4())
+    assert _run_pipeline(monkeypatch, verify_env, batch_id) == 0
+
+    _execute(
+        verify_env,
+        "INSERT INTO etl_batch (batch_id, run_mode, status, started_at) "
+        "VALUES (%s, 'FULL', 'FAILED', NOW(6) + INTERVAL 1 SECOND)",
+        (failed_id,),
+    )
+
+    report = verify_batch(settings=verify_env)
+
+    assert report.batch_id == batch_id
+    assert report.passed, [check.to_dict() for check in report.failures]
+
+
+def test_latest_batch_uses_microsecond_started_at(verify_env, monkeypatch) -> None:
+    """Same-second runs order by real time, not by the random UUID."""
+    later = "00000000-0000-4000-8000-000000000001"
+    earlier = "00000000-0000-4000-8000-000000000002"
+    assert _run_pipeline(monkeypatch, verify_env, later) == 0
+    assert _run_pipeline(monkeypatch, verify_env, earlier) == 0
+    _execute(
+        verify_env,
+        "UPDATE etl_batch SET started_at = %s WHERE batch_id = %s",
+        ("2099-01-01 08:00:00.400000", later),
+    )
+    _execute(
+        verify_env,
+        "UPDATE etl_batch SET started_at = %s WHERE batch_id = %s",
+        ("2099-01-01 08:00:00.100000", earlier),
+    )
+
+    report = verify_batch(settings=verify_env)
+
+    assert report.batch_id == later
+    assert report.passed, [check.to_dict() for check in report.failures]
+
+
+def test_verifying_older_batch_after_a_newer_update(verify_env, monkeypatch) -> None:
+    """A later batch may take ownership of a fact the older batch wrote.
+
+    Batch-scoped verification therefore checks only what is still attributable
+    to the older batch; the row re-owned by the newer batch is outside its
+    verifiable scope, while the rest of its load must still match.
+    """
+    first_id = str(uuid.uuid4())
+    # Take the second id before _run_pipeline pins uuid.uuid4 to first_id.
+    second_id = str(uuid.uuid4())
+    assert _run_pipeline(monkeypatch, verify_env, first_id) == 0
+    fact = _first_fact(verify_env, first_id)
+    create_batch(second_id, run_mode="FULL", settings=verify_env)
+    updated = PaymentCanonical(
+        ma_giao_dich=fact["ma_giao_dich"],
+        ma_sv=fact["ma_sv"],
+        so_tien=int(fact["so_tien"]) + 7,
+        ngay_thanh_toan=fact["ngay_thanh_toan"]
+        if isinstance(fact["ngay_thanh_toan"], date)
+        else date.fromisoformat(str(fact["ngay_thanh_toan"])),
+        hoc_ky=fact["hoc_ky"],
+        trang_thai=fact["trang_thai"],
+        source_updated_at=datetime(2099, 1, 1, 0, 0, 0, 500000),
+    )
+    load_payments([updated], second_id, verify_env)
+    finish_batch(second_id, "SUCCESS", settings=verify_env)
+
+    report = verify_batch(first_id, verify_env)
+
+    assert report.passed, [check.to_dict() for check in report.failures]
+
+
+def test_pipeline_gate_uses_the_preload_checksum_baseline(
+    verify_env, monkeypatch
+) -> None:
+    """A tamper between load and verify must still fail the checksum.
+
+    The baseline is the canonical valid payment set computed before the load,
+    not a second read of ``fact_thanh_toan`` (which would compare the table
+    against itself and always pass).
+    """
+    batch_id = str(uuid.uuid4())
+    real_load = pipeline_module._load_dim_fact
+
+    def load_then_tamper(*args: Any, **kwargs: Any):
+        result = real_load(*args, **kwargs)
+        _execute(
+            verify_env,
+            "UPDATE fact_thanh_toan SET so_tien = so_tien + 1 "
+            "WHERE etl_batch_id = %s LIMIT 1",
+            (batch_id,),
+        )
+        return result
+
+    monkeypatch.setattr("etl.pipeline._load_dim_fact", load_then_tamper)
+    enabled = dataclasses.replace(verify_env, verify_enabled=True)
+
+    assert _run_pipeline(monkeypatch, enabled, batch_id) == 1
+    batch = get_batch(batch_id, enabled)
+    assert batch is not None and batch["status"] == "FAILED"
+    assert str(batch["error_message"]).startswith("VERIFY_FAILED")
 
 
 def test_verify_is_read_only(verify_env, monkeypatch) -> None:

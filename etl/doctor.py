@@ -80,6 +80,10 @@ REQUIRED_TARGET_TABLES: dict[str, tuple[str, ...]] = {
         "lop",
         "khoa",
         "source_updated_at",
+        "valid_from",
+        "valid_to",
+        "is_current",
+        "version",
         "etl_batch_id",
     ),
     "fact_thanh_toan": (
@@ -121,6 +125,7 @@ REQUIRED_TARGET_TABLES: dict[str, tuple[str, ...]] = {
         "rule_code",
         "reason",
         "disposition",
+        "dedup_key",
     ),
 }
 

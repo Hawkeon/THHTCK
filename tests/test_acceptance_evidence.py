@@ -45,6 +45,135 @@ def test_valid_full_evidence_and_zero_stale(evidence):
     assert all(r.status == "PASS" and r.mandatory for r in reconciliation_results((rec,rec), Result))
 
 
+def _stale_row(source, key, row_no=None):
+    raw = {"ma_sv": key} if source == "CSV" else {"ma_giao_dich": key}
+    return {
+        "source": source,
+        "row_no": row_no,
+        "rule_code": "STALE_RECORD",
+        "reason": "Incoming source_updated_at is not newer than existing",
+        "disposition": "SKIPPED",
+        "raw": raw,
+        "raw_record": json.dumps(raw),
+    }
+
+
+def _publish(
+    evidence,
+    *,
+    student_rows,
+    payment_rows,
+    student_load,
+    payment_load,
+    stale_rows,
+):
+    """Rewrite the fixture with controlled load counters and stale rejects."""
+    directory, batch, counts, dq = evidence
+    student_header = (
+        b" ma_sv ,ho_ten,ngay_sinh,email,lop,khoa,updated_at \n"
+    )
+    students = student_header + b"".join(
+        f"{ma_sv},Student,2000-01-01,,C,K,2025-01-01\n".encode("utf-8")
+        for ma_sv in student_rows
+    )
+    (directory / "landing/students.csv").write_bytes(students)
+    (directory / "landing/payments.jsonl").write_text(
+        "\n".join(
+            json.dumps({key: "value" for key in PAYMENT_SOURCE_COLUMNS})
+            for _ in payment_rows
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    counts["students"] = {
+        "input": len(student_rows),
+        "valid": len(student_rows),
+        "rejected": 0,
+    }
+    counts["payments"] = {
+        "input": len(payment_rows),
+        "valid": len(payment_rows),
+        "rejected": 0,
+    }
+    counts["load"] = {"students": student_load, "payments": payment_load}
+    dq.update(
+        students=deepcopy(counts["students"]),
+        payments=deepcopy(counts["payments"]),
+        reject_by_code=(
+            {"STALE_RECORD": len(stale_rows)} if stale_rows else {}
+        ),
+    )
+    for name, data in (("counts.json", counts), ("dq_report.json", dq)):
+        (directory / name).write_text(json.dumps(data), encoding="utf-8")
+
+    batch.update(
+        source_file_hash=hashlib.sha256(students).hexdigest(),
+        extracted=len(student_rows) + len(payment_rows),
+        valid=len(student_rows) + len(payment_rows),
+        rejected=len(stale_rows),
+        inserted=student_load["inserted"] + payment_load["inserted"],
+        updated=student_load["updated"] + payment_load["updated"],
+        skipped=student_load["skipped"] + payment_load["skipped"],
+    )
+    with (directory / "rejects.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=REJECT_FIELDS)
+        writer.writeheader()
+        for row in stale_rows:
+            writer.writerow(
+                {
+                    **{k: row[k] for k in REJECT_FIELDS if k != "raw"},
+                    "raw": row["raw_record"],
+                }
+            )
+    return stale_rows
+
+
+def test_stale_and_unchanged_attribute_skips_reconcile(evidence):
+    """A student skipped for unchanged attributes has no STALE_RECORD.
+
+    With three accepted student rows, one skipped row is an older-source
+    record (one reject) and one is a newer-timestamp no-op (no reject). The
+    payment side has no attribute comparison, so its skipped rows must all be
+    stale rejects.
+    """
+    stale_rows = _publish(
+        evidence,
+        student_rows=("SV005", "SV006", "SV007"),
+        payment_rows=("GD000001",),
+        student_load={"inserted": 1, "updated": 0, "skipped": 2},
+        payment_load={"inserted": 1, "updated": 0, "skipped": 0},
+        stale_rows=[_stale_row("CSV", "SV007", row_no=4)],
+    )
+    directory, batch, counts, _ = evidence
+
+    rec = inspect_run(directory, batch, counts, stale_rows)
+
+    assert rec["stale_errors"] == []
+    assert rec["stale_ok"] and rec["counts_ok"] and rec["artifacts_ok"]
+
+
+def test_unchanged_attribute_skip_without_reject_is_invalid_for_payments(
+    evidence,
+):
+    """Payments only skip for an older source, so a silent skip is a mismatch."""
+    stale_rows = _publish(
+        evidence,
+        student_rows=("SV005",),
+        payment_rows=("GD000001", "GD000002"),
+        student_load={"inserted": 1, "updated": 0, "skipped": 0},
+        payment_load={"inserted": 1, "updated": 0, "skipped": 1},
+        stale_rows=[],
+    )
+    directory, batch, counts, _ = evidence
+
+    rec = inspect_run(directory, batch, counts, stale_rows)
+
+    assert rec["counts_ok"] is True
+    assert rec["stale_ok"] is False
+    assert any("MYSQL" in error for error in rec["stale_errors"])
+
+
 @pytest.mark.parametrize("case,gate", [
     ("batch_counter", "T13"), ("csv_changed", "T13"), ("dq_stale", "T14"),
     ("missing", "T15"), ("malformed", "T15"), ("batch_id", "T15"),

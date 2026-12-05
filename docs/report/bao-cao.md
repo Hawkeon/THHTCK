@@ -300,7 +300,7 @@ Hai điểm đáng chú ý: reject được ghi trước khi nạp nên khi nạ
 
 ![Hình 3.2: Sơ đồ thực thể — liên kết rút gọn](figures/fig-3-2.png)
 
-Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.student_sk`, bảo đảm không có sự kiện mồ côi. `dim_sinh_vien` có ràng buộc duy nhất `(ma_sv, version)` và một chỉ mục duy nhất có điều kiện để bảo đảm mỗi `ma_sv` chỉ có một phiên bản đang mở. `etl_reject.batch_id` và `etl_batch.batch_id` cùng kiểu nhưng không đặt khóa ngoại cứng, vì reject phải tồn tại kể cả khi batch chưa hoàn tất và việc xóa batch cũ không được kéo theo mất dấu vết lỗi. `etl_watermark` độc lập với batch.
+Quan hệ chính: `fact_thanh_toan.student_sk` tham chiếu `dim_sinh_vien.student_sk`, bảo đảm không có sự kiện mồ côi. `dim_sinh_vien` có ràng buộc duy nhất `(ma_sv, version)` và một chỉ mục duy nhất có điều kiện để bảo đảm mỗi `ma_sv` chỉ có một phiên bản đang mở. `etl_reject.batch_id` có khóa ngoại `fk_reject_batch` tham chiếu `etl_batch.batch_id` với `ON DELETE CASCADE`, nên reject luôn gắn với một batch và được dọn theo batch khi batch bị xóa; reject vẫn ghi được ngay cả khi batch lỗi vì dòng batch đã tồn tại từ đầu lần chạy. `etl_watermark` không đặt khóa ngoại cho `last_batch_id`, nên watermark vẫn giữ được mốc cũ kể cả khi batch tương ứng đã bị xóa.
 
 ### 3.4.2. Bảng chiều sinh viên
 
@@ -347,7 +347,7 @@ Ràng buộc bổ sung: `UNIQUE (ma_sv, version)`; chỉ mục duy nhất trên 
 
 `etl_batch` lưu `batch_id`, `run_mode` (`FULL`, `DRY_RUN`, `INCREMENTAL`), `status` (`RUNNING`, `SUCCESS`, `FAILED`), thời điểm bắt đầu và kết thúc, các bộ đếm `extracted`, `valid`, `rejected`, `inserted`, `updated`, `skipped`, mã và thông điệp lỗi, cùng watermark đầu ra cho hai nguồn.
 
-`etl_reject` lưu `reject_id`, `batch_id`, `source_name`, `row_no`, `business_key`, `reject_code`, `severity`, `message`, `raw_payload` và `created_at`. `etl_watermark` lưu `source_name`, `watermark_value` và `updated_at`, mỗi nguồn một dòng.
+`etl_reject` lưu `reject_id`, `batch_id`, `source`, `row_no`, `raw_record`, `rule_code`, `reason`, `disposition` và `created_at`. `etl_watermark` lưu `source_name`, `watermark_at`, `last_batch_id` và `updated_at`, mỗi nguồn một dòng.
 
 ### 3.4.5. Vì sao chọn mô hình này
 

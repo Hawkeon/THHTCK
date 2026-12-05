@@ -27,10 +27,6 @@ Báo cáo trình bày việc xây dựng ETL cho danh sách sinh viên dạng CS
 
 Bảy chương đi từ tổng quan, cơ sở lý thuyết, phân tích và thiết kế đến triển khai, kiểm thử và kết quả, so sánh công cụ ETL, rồi kết luận và hướng phát triển. Số liệu tại Chương 5 đều lấy từ lần chạy thực tế của phiên bản mã nguồn tại thời điểm đo, sử dụng lược đồ tách biệt với dữ liệu dùng chung. Nhóm trình bày kết quả đo thay vì dùng ước lượng cho kiểm thử, đồng thời giới hạn kết luận theo phạm vi bằng chứng thu được.
 
-# LỜI CẢM ƠN
-
-Em xin cảm ơn Nguyễn Huy Trung đã hướng dẫn và góp ý trong quá trình thực hiện, nhất là về cách xử lý tính lặp lại và kiểm chứng dữ liệu sau nạp. Những trao đổi, kiểm tra chéo kết quả với các bạn lớp RIPT1305-20261-02 cũng giúp em hoàn thiện bài làm. Em cảm ơn quý thầy cô Viện Khoa học Kỹ thuật Bưu điện đã tạo điều kiện về tài liệu và môi trường thực hành. Với thời gian và kinh nghiệm còn hạn chế, báo cáo có thể còn thiếu sót; em mong nhận được nhận xét của thầy cô để tiếp tục sửa chữa.
-
 # PHÂN CÔNG CÔNG VIỆC
 
 Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do một người chịu trách nhiệm chính và bàn giao kèm kiểm thử. Ranh giới giữa ba phần được chốt bằng hợp đồng dữ liệu trong `etl/models.py` và `docs/contracts.md`, nhờ đó mỗi người làm việc song song trên nhánh riêng. Trước khi hợp nhất vào `dev`, mỗi thay đổi phải qua bộ kiểm thử tự động và được một thành viên khác đọc lại.

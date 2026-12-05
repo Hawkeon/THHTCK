@@ -73,6 +73,18 @@ Nội dung gồm bảy chương: tổng quan, cơ sở lý thuyết, phân tích
 
 Em xin chân thành cảm ơn [HỌ GIÁO VIÊN HƯỚNG DẪN] đã hướng dẫn và góp ý, đặc biệt về cách xử lý tính lặp lại của quy trình và cách kiểm chứng dữ liệu sau khi nạp. Em cũng cảm ơn quý thầy cô Khoa [TÊN KHOA] đã tạo điều kiện về tài liệu và môi trường thực hành, cùng các bạn lớp [LỚP] đã trao đổi và kiểm tra chéo kết quả. Do thời gian và kinh nghiệm còn hạn chế, báo cáo khó tránh khỏi thiếu sót; em mong nhận được nhận xét của thầy cô.
 
+# PHÂN CÔNG CÔNG VIỆC
+
+Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do một người chịu trách nhiệm chính và bàn giao kèm kiểm thử. Ranh giới giữa ba phần được chốt bằng hợp đồng dữ liệu trong `etl/models.py` và `docs/contracts.md`, nhờ đó mỗi người làm việc song song trên nhánh riêng. Trước khi hợp nhất vào `dev`, mỗi thay đổi phải qua bộ kiểm thử tự động và được một thành viên khác đọc lại.
+
+| STT | Họ và tên | MSSV | Vai trò | Phần việc chính | Sản phẩm bàn giao | Tỷ lệ |
+|---|---|---|---|---|---|---|
+| 1 | Phạm Tiến Đạt | [MSSV] | Nhóm trưởng — Trích xuất nguồn (A) | Điều phối chung; hợp đồng dữ liệu (`etl/models.py`, `docs/contracts.md`); trích xuất CSV/MySQL; landing; mã hoá; ổn định nạp lại | `etl/extract.py`, `etl/csv_utils.py`, `docs/contracts.md`, lịch sử merge | 30% |
+| 2 | Phan Hải Đức | [MSSV] | Biến đổi và chất lượng dữ liệu (B) | Chuẩn hoá; quy tắc kiểm tra; đối chiếu DQ; phân loại reject `etl_reject`; scorecard; kiểm thử biến đổi | `etl/transform.py`, `etl/rules.py`, `etl/dq.py`, `tests/test_transform.py`, `tests/test_dq.py` | 35% |
+| 3 | Nguyễn Tùng Dương | [MSSV] | Nạp và điều phối (C) | Nạp SCD Type 2; điều phối pipeline; batch audit; verify; doctor; khoá và thử lại; lưu trữ vòng đời; kịch bản nghiệm thu | `etl/load.py`, `etl/pipeline.py`, `etl/verify.py`, `etl/doctor.py`, `scripts/acceptance.py` | 35% |
+
+*Ghi chú: MSSV và lớp sẽ được điền sau.*
+
 [[PAGEBREAK]]
 
 # MỤC LỤC

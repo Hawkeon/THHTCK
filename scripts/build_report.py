@@ -113,7 +113,11 @@ def build_figures(fig_dir: Path) -> None:
          "etl_reject\nPK reject_id\nbatch_id, reject_code")
     _arrow(ax, 2.7, 4.4, 3.6, 4.4)
     _arrow(ax, 2.7, 1.4, 3.6, 1.2)
-    _arrow(ax, 5.0, 0.2, 5.0, 3.2)
+    # FK fact_thanh_toan -> dim_sinh_vien: short vertical link in the free
+    # band between the two boxes, clear of every label inside them.
+    _arrow(ax, 5.95, 2.3, 5.95, 3.2)
+    ax.text(6.03, 2.75, "FK student_sk", ha="left", va="center",
+            fontsize=7.5, color="#33475b")
     _arrow(ax, 6.4, 4.2, 7.2, 4.2)
     _arrow(ax, 6.4, 1.2, 7.2, 1.5)
     ax.text(5.0, 5.85, "Mô hình bảy bảng", ha="center",
@@ -131,9 +135,15 @@ def build_figures(fig_dir: Path) -> None:
     _box(ax, 3.7, 0.7, 2.3, 1.0, "SUCCESS", face="#e3f4e6")
     _box(ax, 7.1, 0.7, 2.3, 1.0, "FAILED", face="#fbe3e3")
     _arrow(ax, 2.6, 1.2, 3.7, 1.2)
-    _arrow(ax, 2.6, 1.05, 7.1, 1.05)
-    ax.text(3.15, 1.32, "hoàn tất", ha="center", fontsize=8)
-    ax.text(4.8, 0.86, "lỗi không phục hồi", ha="center", fontsize=8)
+    # Failure path leaves RUNNING from the bottom edge, runs under the row
+    # of boxes and rises into FAILED, so no segment touches a box or label.
+    ax.plot([1.45, 1.45, 8.25, 8.25], [0.7, 0.28, 0.28, 0.6],
+            color="#33475b", lw=1.3, solid_capstyle="butt")
+    ax.annotate("", xy=(8.25, 0.7), xytext=(8.25, 0.5),
+                arrowprops=dict(arrowstyle="->", color="#33475b", lw=1.3))
+    ax.text(3.15, 1.34, "hoàn tất", ha="center", fontsize=8)
+    ax.text(4.85, 0.4, "lỗi không phục hồi", ha="center", va="bottom",
+            fontsize=8)
     fig.tight_layout()
     fig.savefig(fig_dir / "fig-3-3.png", dpi=200)
     plt.close(fig)
@@ -143,16 +153,16 @@ def build_figures(fig_dir: Path) -> None:
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 3)
     ax.axis("off")
-    ax.plot([0.6, 9.4], [1.5, 1.5], color="#33475b", lw=1.4)
-    ax.plot([0.6, 5.4], [1.85, 1.85], color="#2f6f4f", lw=7,
+    ax.plot([0.6, 9.4], [1.2, 1.2], color="#33475b", lw=1.4)
+    ax.plot([0.6, 5.4], [1.2, 1.2], color="#2f6f4f", lw=8,
             solid_capstyle="butt")
-    ax.plot([5.4, 9.4], [1.15, 1.15], color="#2f4f8f", lw=7,
+    ax.plot([5.4, 9.4], [1.2, 1.2], color="#2f4f8f", lw=8,
             solid_capstyle="butt")
-    ax.text(3.0, 2.15, "Phiên bản 1 (is_current = 0)", ha="center",
+    ax.text(3.0, 1.75, "Phiên bản 1 (is_current = 0)", ha="center",
             fontsize=9, color="#2f6f4f")
-    ax.text(7.4, 1.45, "Phiên bản 2 (is_current = 1)", ha="center",
+    ax.text(7.4, 1.75, "Phiên bản 2 (is_current = 1)", ha="center",
             fontsize=9, color="#2f4f8f")
-    ax.plot([5.4], [1.5], marker="o", color="#b03030", ms=7)
+    ax.plot([5.4], [1.2], marker="o", color="#b03030", ms=7)
     ax.text(5.4, 0.55, "2025-07-01 09:00\nvalid_to (v1) = valid_from (v2)",
             ha="center", fontsize=8)
     ax.text(0.6, 0.55, "2025-01-11 08:00\nvalid_from (v1)", ha="center",

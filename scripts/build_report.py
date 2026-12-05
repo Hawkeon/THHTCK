@@ -761,6 +761,7 @@ class ReportWriter:
     def write_code(self, text):
         self._consume_break()
         paragraph = self.doc.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
         paragraph.paragraph_format.first_line_indent = Cm(0)
         paragraph.paragraph_format.left_indent = Cm(0.8)
         paragraph.paragraph_format.line_spacing = 1.0

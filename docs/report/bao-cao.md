@@ -79,7 +79,7 @@ Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do
 
 | STT | Họ và tên | MSSV | Vai trò | Phần việc chính | Sản phẩm bàn giao | Tỷ lệ |
 |---|---|---|---|---|---|---|
-| 1 | Phạm Tiến Đạt | [MSSV] | Nhóm trưởng — Trích xuất nguồn (A) | Điều phối chung; hợp đồng dữ liệu (`etl/models.py`, `docs/contracts.md`); trích xuất CSV/MySQL; landing; mã hoá; ổn định nạp lại | `etl/extract.py`, `etl/csv_utils.py`, `docs/contracts.md`, lịch sử merge | 30% |
+| 1 | Phạm Tiến Đạt | [MSSV] | Nhóm trưởng: Trích xuất nguồn (A) | Điều phối chung; hợp đồng dữ liệu (`etl/models.py`, `docs/contracts.md`); trích xuất CSV/MySQL; landing; mã hoá; ổn định nạp lại | `etl/extract.py`, `etl/csv_utils.py`, `docs/contracts.md`, lịch sử merge | 30% |
 | 2 | Phan Hải Đức | [MSSV] | Biến đổi và chất lượng dữ liệu (B) | Chuẩn hoá; quy tắc kiểm tra; đối chiếu DQ; phân loại reject `etl_reject`; scorecard; kiểm thử biến đổi | `etl/transform.py`, `etl/rules.py`, `etl/dq.py`, `tests/test_transform.py`, `tests/test_dq.py` | 35% |
 | 3 | Nguyễn Tùng Dương | [MSSV] | Nạp và điều phối (C) | Nạp SCD Type 2; điều phối pipeline; batch audit; verify; doctor; khoá và thử lại; lưu trữ vòng đời; kịch bản nghiệm thu | `etl/load.py`, `etl/pipeline.py`, `etl/verify.py`, `etl/doctor.py`, `scripts/acceptance.py` | 35% |
 

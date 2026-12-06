@@ -1,0 +1,243 @@
+{
+  "batch_id": "f1486c78-a02b-4ff9-898f-627ac1971747",
+  "algorithm": "sha256",
+  "row_count": 47,
+  "checksum": "8f967f75c2dca959176448740b589c0f392c9b7dbf18e1aa2e1b6b0b076b9944",
+  "rows": [
+    {
+      "ma_giao_dich": "GD000001",
+      "ma_sv": "SV001",
+      "so_tien": 400000
+    },
+    {
+      "ma_giao_dich": "GD000002",
+      "ma_sv": "SV002",
+      "so_tien": 2500000
+    },
+    {
+      "ma_giao_dich": "GD000003",
+      "ma_sv": "SV003",
+      "so_tien": 3900000
+    },
+    {
+      "ma_giao_dich": "GD000004",
+      "ma_sv": "SV004",
+      "so_tien": 3700000
+    },
+    {
+      "ma_giao_dich": "GD000005",
+      "ma_sv": "SV005",
+      "so_tien": 1100000
+    },
+    {
+      "ma_giao_dich": "GD000006",
+      "ma_sv": "SV006",
+      "so_tien": 2900000
+    },
+    {
+      "ma_giao_dich": "GD000007",
+      "ma_sv": "SV007",
+      "so_tien": 1000000
+    },
+    {
+      "ma_giao_dich": "GD000008",
+      "ma_sv": "SV008",
+      "so_tien": 400000
+    },
+    {
+      "ma_giao_dich": "GD000009",
+      "ma_sv": "SV009",
+      "so_tien": 2100000
+    },
+    {
+      "ma_giao_dich": "GD000010",
+      "ma_sv": "SV010",
+      "so_tien": 2500000
+    },
+    {
+      "ma_giao_dich": "GD000011",
+      "ma_sv": "SV011",
+      "so_tien": 400000
+    },
+    {
+      "ma_giao_dich": "GD000012",
+      "ma_sv": "SV012",
+      "so_tien": 2400000
+    },
+    {
+      "ma_giao_dich": "GD000013",
+      "ma_sv": "SV013",
+      "so_tien": 1500000
+    },
+    {
+      "ma_giao_dich": "GD000014",
+      "ma_sv": "SV014",
+      "so_tien": 4500000
+    },
+    {
+      "ma_giao_dich": "GD000015",
+      "ma_sv": "SV015",
+      "so_tien": 1700000
+    },
+    {
+      "ma_giao_dich": "GD000016",
+      "ma_sv": "SV016",
+      "so_tien": 4400000
+    },
+    {
+      "ma_giao_dich": "GD000017",
+      "ma_sv": "SV017",
+      "so_tien": 800000
+    },
+    {
+      "ma_giao_dich": "GD000018",
+      "ma_sv": "SV018",
+      "so_tien": 2400000
+    },
+    {
+      "ma_giao_dich": "GD000019",
+      "ma_sv": "SV019",
+      "so_tien": 3700000
+    },
+    {
+      "ma_giao_dich": "GD000020",
+      "ma_sv": "SV020",
+      "so_tien": 2800000
+    },
+    {
+      "ma_giao_dich": "GD000021",
+      "ma_sv": "SV021",
+      "so_tien": 4100000
+    },
+    {
+      "ma_giao_dich": "GD000022",
+      "ma_sv": "SV022",
+      "so_tien": 4900000
+    },
+    {
+      "ma_giao_dich": "GD000023",
+      "ma_sv": "SV023",
+      "so_tien": 1100000
+    },
+    {
+      "ma_giao_dich": "GD000024",
+      "ma_sv": "SV024",
+      "so_tien": 1700000
+    },
+    {
+      "ma_giao_dich": "GD000025",
+      "ma_sv": "SV025",
+      "so_tien": 1200000
+    },
+    {
+      "ma_giao_dich": "GD000026",
+      "ma_sv": "SV026",
+      "so_tien": 1300000
+    },
+    {
+      "ma_giao_dich": "GD000027",
+      "ma_sv": "SV027",
+      "so_tien": 2800000
+    },
+    {
+      "ma_giao_dich": "GD000028",
+      "ma_sv": "SV028",
+      "so_tien": 300000
+    },
+    {
+      "ma_giao_dich": "GD000029",
+      "ma_sv": "SV029",
+      "so_tien": 1300000
+    },
+    {
+      "ma_giao_dich": "GD000030",
+      "ma_sv": "SV030",
+      "so_tien": 4900000
+    },
+    {
+      "ma_giao_dich": "GD000031",
+      "ma_sv": "SV031",
+      "so_tien": 2300000
+    },
+    {
+      "ma_giao_dich": "GD000032",
+      "ma_sv": "SV032",
+      "so_tien": 2800000
+    },
+    {
+      "ma_giao_dich": "GD000033",
+      "ma_sv": "SV033",
+      "so_tien": 4400000
+    },
+    {
+      "ma_giao_dich": "GD000034",
+      "ma_sv": "SV034",
+      "so_tien": 4900000
+    },
+    {
+      "ma_giao_dich": "GD000035",
+      "ma_sv": "SV035",
+      "so_tien": 1700000
+    },
+    {
+      "ma_giao_dich": "GD000036",
+      "ma_sv": "SV036",
+      "so_tien": 1900000
+    },
+    {
+      "ma_giao_dich": "GD000037",
+      "ma_sv": "SV037",
+      "so_tien": 1200000
+    },
+    {
+      "ma_giao_dich": "GD000038",
+      "ma_sv": "SV038",
+      "so_tien": 4600000
+    },
+    {
+      "ma_giao_dich": "GD000039",
+      "ma_sv": "SV039",
+      "so_tien": 800000
+    },
+    {
+      "ma_giao_dich": "GD000040",
+      "ma_sv": "SV040",
+      "so_tien": 2600000
+    },
+    {
+      "ma_giao_dich": "GD000041",
+      "ma_sv": "SV041",
+      "so_tien": 400000
+    },
+    {
+      "ma_giao_dich": "GD000042",
+      "ma_sv": "SV042",
+      "so_tien": 3200000
+    },
+    {
+      "ma_giao_dich": "GD000043",
+      "ma_sv": "SV043",
+      "so_tien": 1600000
+    },
+    {
+      "ma_giao_dich": "GD000044",
+      "ma_sv": "SV044",
+      "so_tien": 1400000
+    },
+    {
+      "ma_giao_dich": "GD000045",
+      "ma_sv": "SV045",
+      "so_tien": 3100000
+    },
+    {
+      "ma_giao_dich": "GD000046",
+      "ma_sv": "SV046",
+      "so_tien": 2400000
+    },
+    {
+      "ma_giao_dich": "GD000047",
+      "ma_sv": "SV047",
+      "so_tien": 2100000
+    }
+  ]
+}

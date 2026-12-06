@@ -589,7 +589,7 @@ Baseline phản ánh dữ liệu tại thời điểm ghi nhận. Sửa trực t
 
 ## 4.9. Tổ chức kiểm thử
 
-Marker của pytest [5] chia kiểm thử thành hai nhóm. **Kiểm thử thuần** xét chuẩn hóa, phân loại lỗi, điểm chất lượng, cấu hình, CSV và các hàm không cần cơ sở dữ liệu. **Kiểm thử tích hợp** dùng MySQL để kiểm tra nạp, SCD2, khóa, thử lại, watermark, kiểm chứng và tình huống lỗi. Thời gian trên máy tham chiếu lần lượt khoảng 34 giây và 58 giây.
+Marker của pytest [5] chia kiểm thử thành hai nhóm. **Kiểm thử thuần** xét chuẩn hóa, phân loại lỗi, điểm chất lượng, cấu hình, CSV và các hàm không cần cơ sở dữ liệu. **Kiểm thử tích hợp** dùng MySQL để kiểm tra nạp, SCD2, khóa, thử lại, watermark, kiểm chứng và tình huống lỗi. Thời gian trên máy tham chiếu lần lượt khoảng 35 giây và 72 giây.
 
 Kiểm thử tích hợp có ba lớp bảo vệ. **Biến môi trường** yêu cầu `ETL_TEST_ISOLATED=1` trước khi truy cập cơ sở dữ liệu. **Khóa cách ly** dùng `thhtck.pytest.isolation` để ngăn hai phiên chạy đồng thời. **Giám sát kết nối** dùng fixture thay hàm kết nối `pymysql`, ghi mọi kết nối và báo lỗi nếu kiểm thử chưa được đánh dấu vẫn truy cập cơ sở dữ liệu. Cơ chế phát hiện này được gọi là tripwire.
 
@@ -603,7 +603,7 @@ Kịch bản T01-T16 chạy toàn bộ bộ kiểm thử, hai lần nạp sạch
 
 ## 5.1. Môi trường đo
 
-Nhóm đo trên Windows 11, Python 3.12.7 và MySQL 8.0 chạy trong Docker. Kết quả trong chương này thuộc phiên bản mã nguồn tại thời điểm đo. Hai lược đồ `payment_rpt` và `edu_dw_rpt` được dựng từ các tệp trong `sql/` để chạy riêng, tách khỏi dữ liệu dùng chung ở `payment_db`, `edu_dw`.
+Nhóm đo trên Windows 11, Python 3.12.7 và MySQL 8.0 chạy trong Docker. Kết quả trong chương này thuộc phiên bản mã nguồn tại thời điểm đo. Hai lược đồ `payment_db_rpt2` và `edu_dw_rpt2` được dựng từ các tệp trong `sql/` để chạy riêng, tách khỏi dữ liệu dùng chung ở `payment_db`, `edu_dw`.
 
 **Bảng 5.1: Thông tin môi trường đo**
 
@@ -612,7 +612,7 @@ Nhóm đo trên Windows 11, Python 3.12.7 và MySQL 8.0 chạy trong Docker. K�
 | Hệ điều hành | Windows 11 Home, phiên bản 10.0.26300 |
 | Python | 3.12.7 |
 | MySQL | 8.0 trong Docker, cổng 127.0.0.1:3306 |
-| Lược đồ nguồn / đích | `payment_rpt` / `edu_dw_rpt` |
+| Lược đồ nguồn / đích | `payment_db_rpt2` / `edu_dw_rpt2` |
 | Số dòng nguồn | 60 sinh viên, 60 giao dịch |
 | Công cụ dựng lược đồ | `sql/source/01_schema.sql`, `02_seed.sql`; `sql/warehouse/01_schema.sql`, `02_incremental.sql`, `02_scd2.sql` |
 
@@ -624,44 +624,44 @@ Trước nghiệm thu, kịch bản kiểm tra điều kiện cách ly và từ 
 
 | Phạm vi | Kết quả | Thời gian pytest | Thời gian thực tế |
 |---|---|---|---|
-| Toàn bộ | 457 passed, 16 skipped | 93,51 giây | khoảng 95 giây |
-| Kiểm thử thuần | 317 passed, 1 skipped, 155 deselected | 34,17 giây | khoảng 36 giây |
-| Kiểm thử tích hợp | 140 passed, 15 skipped, 318 deselected | 57,77 giây | khoảng 60 giây |
+| Toàn bộ | 482 passed, 1 skipped | 110,85 giây | khoảng 114 giây |
+| Kiểm thử thuần | 319 passed, 1 skipped, 163 deselected | 34,70 giây | khoảng 36 giây |
+| Kiểm thử tích hợp | 163 passed, 320 deselected | 72,23 giây | khoảng 74 giây |
 
-Trong 473 kiểm thử được thu thập, không có trường hợp thất bại. Mười sáu trường hợp bị bỏ qua vì phụ thuộc môi trường hoặc tính năng chưa bật trong cấu hình đo; các trường hợp này không được tính là đã đạt. Khoảng 67% thuộc nhóm kiểm thử thuần, chạy trong 34 giây nên thuận tiện khi cần kiểm tra lại sau sửa mã. Nhóm tích hợp kiểm tra những hành vi phải thực hiện với cơ sở dữ liệu thật, chẳng hạn nạp dữ liệu và rollback.
+Trong 483 kiểm thử được thu thập, không có trường hợp thất bại. Một trường hợp bị bỏ qua vì Windows không áp dụng quyền ghi thư mục như kiểm thử giả định; trường hợp này không được tính là đã đạt. Khoảng 66% thuộc nhóm kiểm thử thuần, chạy trong khoảng 35 giây nên thuận tiện khi cần kiểm tra lại sau sửa mã. Nhóm tích hợp kiểm tra những hành vi phải thực hiện với cơ sở dữ liệu thật, chẳng hạn nạp dữ liệu và rollback.
 
 ## 5.3. Kết quả nghiệm thu T01-T16
 
-Kịch bản nghiệm thu dùng cấu hình sinh tự động trên lược đồ tách biệt. Kết quả ghi nhận 16 đạt, 0 thất bại và 0 bỏ qua. Lệnh trả về mã thoát 0 sau khoảng 100 giây. Chi tiết từng kịch bản được trình bày dưới đây.
+Kịch bản nghiệm thu dùng cấu hình sinh tự động trên lược đồ tách biệt. Kết quả ghi nhận 16 đạt, 0 thất bại và 0 bỏ qua. Lệnh trả về mã thoát 0 sau khoảng 115 giây. Chi tiết từng kịch bản được trình bày dưới đây.
 
 **Bảng 5.3: Kết quả nghiệm thu**
 
 | Mã | Kịch bản | Kết quả | Bằng chứng đo được |
 |---|---|---|---|
-| T16 | Cấu hình đến đúng phiên bản MySQL | Đạt | Endpoint `127.0.0.1:3306`; hai lược đồ `payment_rpt`, `edu_dw_rpt`; cùng `server_uuid` `8d615fe5-ed3b-11f1-8366-52112fb4b83b` |
-| T01 | Toàn bộ bộ kiểm thử đạt | Đạt | 457 passed, 16 skipped trong 91,74 giây |
+| T16 | Cấu hình đến đúng phiên bản MySQL | Đạt | Endpoint `127.0.0.1:3306`; hai lược đồ `payment_db_rpt2`, `edu_dw_rpt2`; cùng `server_uuid` `8d615fe5-ed3b-11f1-8366-52112fb4b83b` |
+| T01 | Toàn bộ bộ kiểm thử đạt | Đạt | 482 passed, 1 skipped trong 105,44 giây |
 | T02 | Ghi nhận trạng thái trước | Đạt | dim=0, fact=0, stg_sv=0, stg_tt=0, reject=0 |
-| T03 | Lần chạy sạch thứ nhất | Đạt | Batch `09f1e0f0-6566-49c1-9659-ce660432c9b6`, `SUCCESS`, inserted=98, updated=0, skipped=0 |
-| T04 | Lần chạy thứ hai lặp lại | Đạt | Batch `c37b216a-742d-45d6-a5e5-0e607f9d9037`, `SUCCESS`, inserted=0, updated=0, skipped=98; dim 51→51, fact 47→47 |
+| T03 | Lần chạy sạch thứ nhất | Đạt | Batch `60ee5eb3-0c52-4327-922a-812c74fb6f5b`, `SUCCESS`, inserted=98, updated=0, skipped=0 |
+| T04 | Lần chạy thứ hai lặp lại | Đạt | Batch `ccfc0996-c720-4aa2-b126-b5c87ac29ceb`, `SUCCESS`, inserted=0, updated=0, skipped=98; dim 51→51, fact 47→47 |
 | T13 | Đối soát số đếm và reject | Đạt | Lần 1 đạt; lần 2 đạt |
 | T14 | Đối soát kiểm toán stale | Đạt | Lần 1 đạt; lần 2 đạt |
 | T15 | Artifact gắn đúng batch | Đạt | Lần 1 đạt; lần 2 đạt |
-| T05 | Đích không khả dụng | Đạt | Batch `dd942074-3341-4f5e-92e4-507a0b64cf31`, `FAILED`, inserted=0; dim 51→51, fact 47→47 |
-| T06 | Tiêu đề CSV sai | Đạt | Batch `ad3d3134-ca39-433e-9a27-4c4287957842`, `FAILED`, `INVALID_HEADER`; tiêu đề mong đợi bảy cột, nhận `ten_sai`; stg_sv 180→180 |
-| T07 | Lỗi giữa quá trình nạp | Đạt | Batch `0a6e8a7c-3fa9-4a8d-a6f6-d176abf3d090`, `FAILED`, inserted=0; dim và fact không đổi |
+| T05 | Đích không khả dụng | Đạt | Batch `ae4d9784-f892-47b1-832b-7277732deec6`, `FAILED`, inserted=0; dim 51→51, fact 47→47 |
+| T06 | Tiêu đề CSV sai | Đạt | Batch `89518343-33ff-44e9-8e13-388fcd6e8066`, `FAILED`, `INVALID_HEADER`; tiêu đề mong đợi bảy cột, nhận `ten_sai`; stg_sv 180→180 |
+| T07 | Lỗi giữa quá trình nạp | Đạt | Batch `f1486c78-a02b-4ff9-898f-627ac1971747`, `FAILED`, inserted=0; dim và fact không đổi |
 | T08 | Truy vết sinh viên | Đạt | Thoát 0, 11 dòng, dòng đầu `Trace student SV005` |
 | T09 | Truy vết giao dịch | Đạt | Thoát 0, 6 dòng, dòng đầu `Trace payment GD000005` |
 | T10 | Báo cáo chất lượng đủ năm chiều | Đạt | Năm chiều và năm mục chi tiết đều có mặt |
 | T11 | Xu hướng chất lượng | Đạt | Bảng 5 dòng; cả hai mã batch của lần 1 và lần 2 đều xuất hiện |
-| T12 | Kiểm thử thay đổi lược đồ | Đạt | 7 passed trong 0,26 giây |
+| T12 | Kiểm thử thay đổi lược đồ | Đạt | 7 passed trong 0,31 giây |
 
 Ba kịch bản lỗi đều không làm thay đổi dữ liệu phân tích. Với T05, batch ghi `FAILED` và không nạp dòng nào vì lỗi kết nối được phát hiện trước khi mở transaction dữ liệu. T06 dừng với mã `INVALID_HEADER`, thông báo cả tiêu đề mong đợi lẫn tiêu đề nhận được; staging không đổi. Ở T07, lỗi được tạo sau khi đã ghi một phần dữ liệu nhưng số dòng bảng chiều, bảng sự kiện vẫn không đổi, phù hợp yêu cầu rollback. Các kết quả này xác nhận những tình huống đã kiểm tra, không thay thế kiểm chứng cho mọi sự cố có thể xảy ra.
 
 ## 5.4. Một batch thật và các số đếm
 
-Batch `09f1e0f0-6566-49c1-9659-ce660432c9b6` là lần nạp sạch đầu tiên. Nhóm dùng batch này để minh họa cách đọc các bộ đếm và đối chiếu dữ liệu trong báo cáo.
+Batch `60ee5eb3-0c52-4327-922a-812c74fb6f5b` là lần nạp sạch đầu tiên. Nhóm dùng batch này để minh họa cách đọc các bộ đếm và đối chiếu dữ liệu trong báo cáo.
 
-**Bảng 5.4: Số đếm của batch `09f1e0f0-6566-49c1-9659-ce660432c9b6`**
+**Bảng 5.4: Số đếm của batch `60ee5eb3-0c52-4327-922a-812c74fb6f5b`**
 
 | Chỉ số | Sinh viên | Thanh toán | Tổng |
 |---|---|---|---|
@@ -676,7 +676,7 @@ Batch kết thúc ở trạng thái `SUCCESS`. Có 120 dòng từ hai nguồn đ
 
 ### 5.4.1. Lần chạy thứ hai và tính lặp lại
 
-Lần chạy lại có mã batch `c37b216a-742d-45d6-a5e5-0e607f9d9037`, với inserted=0, updated=0, skipped=98. Số dòng bảng chiều và bảng sự kiện không đổi, đáp ứng yêu cầu chạy lại không nạp trùng. Tuy nhiên, `etl_batch` ghi `rejected=120`, còn bước biến đổi chỉ có 22 reject. Hai bộ đếm đo khác phạm vi, nên cần kiểm tra thành phần của chúng trước khi coi đây là lỗi.
+Lần chạy lại có mã batch `ccfc0996-c720-4aa2-b126-b5c87ac29ceb`, với inserted=0, updated=0, skipped=98. Số dòng bảng chiều và bảng sự kiện không đổi, đáp ứng yêu cầu chạy lại không nạp trùng. Tuy nhiên, `etl_batch` ghi `rejected=120`, còn bước biến đổi chỉ có 22 reject. Hai bộ đếm đo khác phạm vi, nên cần kiểm tra thành phần của chúng trước khi coi đây là lỗi.
 
 Cả 98 bản ghi ở lần chạy lại đều đã có trong kho với cùng `source_updated_at`. Chương trình không ghi đè mà lưu một dòng `STALE_RECORD` cho mỗi bản ghi trong `etl_reject`. Tổng reject gồm 22 reject từ bước biến đổi cộng 98 stale, bằng 120. Ba giá trị `etl_batch.rejected`, số dòng `etl_reject` và số dòng `rejects.csv` đều là 120. Tệp `counts.json` vẫn ghi 22 vì hợp đồng artifact chỉ yêu cầu tệp này đếm reject của bước biến đổi.
 
@@ -757,9 +757,9 @@ Có 50 sinh viên và 47 giao dịch bị bỏ qua, tương ứng 97 stale. Cộ
 
 | Tình huống | Cờ | Batch | Trạng thái | Mã lỗi | Ảnh hưởng dữ liệu |
 |---|---|---|---|---|---|
-| Đích không khả dụng | `target_down` | `dd942074-3341-4f5e-92e4-507a0b64cf31` | `FAILED` | `DB_UNAVAILABLE` | dim và fact không đổi |
-| Tiêu đề CSV sai | `bad_header` | `ad3d3134-ca39-433e-9a27-4c4287957842` | `FAILED` | `INVALID_HEADER` | stg_sv 180→180 |
-| Lỗi giữa quá trình nạp | `mid_load` | `0a6e8a7c-3fa9-4a8d-a6f6-d176abf3d090` | `FAILED` | `UNKNOWN_ERROR` | dim và fact không đổi |
+| Đích không khả dụng | `target_down` | `ae4d9784-f892-47b1-832b-7277732deec6` | `FAILED` | `DB_UNAVAILABLE` | dim và fact không đổi |
+| Tiêu đề CSV sai | `bad_header` | `89518343-33ff-44e9-8e13-388fcd6e8066` | `FAILED` | `INVALID_HEADER` | stg_sv 180→180 |
+| Lỗi giữa quá trình nạp | `mid_load` | `f1486c78-a02b-4ff9-898f-627ac1971747` | `FAILED` | `UNKNOWN_ERROR` | dim và fact không đổi |
 
 Trong các tình huống đã thử, batch đều thất bại và dữ liệu phân tích không đổi. Đây là kết quả cần đạt để lần nạp lỗi không để lại dữ liệu cập nhật dở. Với T06, thông điệp còn nêu tiêu đề mong đợi và tiêu đề thực tế, giúp người chạy tìm lỗi trong tệp nguồn mà không phải đọc mã chương trình trước.
 
@@ -791,7 +791,7 @@ Bước nạp chiếm khoảng 39% tổng thời gian, nhiều nhất trong lầ
 
 ## 5.9. Độ phủ kiểm thử và giới hạn
 
-Bộ kiểm thử gồm 473 trường hợp, bao phủ các nhóm chức năng: cấu hình và nền tảng; chuẩn hóa; biến đổi sinh viên, thanh toán; CSV và bảng mã; chất lượng dữ liệu; nạp và SCD2; chạy lại; khóa và thử lại; watermark; kiểm chứng; doctor và retention; trace; tình huống lỗi; cách ly và nghiệm thu. Nhóm tập trung kiểm tra biến đổi, nạp SCD2, chạy lại và xử lý lỗi vì sai ở những phần này có thể làm lệch dữ liệu kho.
+Bộ kiểm thử gồm 483 trường hợp, bao phủ các nhóm chức năng: cấu hình và nền tảng; chuẩn hóa; biến đổi sinh viên, thanh toán; CSV và bảng mã; chất lượng dữ liệu; nạp và SCD2; chạy lại; khóa và thử lại; watermark; kiểm chứng; doctor và retention; trace; tình huống lỗi; cách ly và nghiệm thu. Nhóm tập trung kiểm tra biến đổi, nạp SCD2, chạy lại và xử lý lỗi vì sai ở những phần này có thể làm lệch dữ liệu kho.
 
 Môi trường đo chưa có công cụ đo độ phủ dòng, nên báo cáo chỉ nêu những chức năng đã được kiểm thử, không khẳng định tỷ lệ dòng mã đã chạy qua. Bản thân cơ chế cách ly cũng có kiểm thử: khi vô hiệu hóa tripwire hoặc bỏ qua biến môi trường, kiểm thử cách ly phải thất bại.
 
@@ -987,7 +987,7 @@ Nhóm đã xây dựng quy trình tích hợp dữ liệu sinh viên và thanh t
 
 **Kiểm tra dữ liệu sau nạp** cho thấy lần chạy lại không làm đổi số dòng bảng chiều và bảng sự kiện. Khi thử các tình huống lỗi, dữ liệu phân tích được giữ nguyên, phù hợp cơ chế transaction và rollback đã thiết kế. Thí nghiệm SCD2 cũng cho thấy phiên bản cũ được đóng nhưng vẫn giữ lại, còn phiên bản mới được tạo với số phiên bản tăng. Đây là kết quả trong các tình huống đã kiểm tra.
 
-**Kết quả kiểm thử** gồm 473 trường hợp, trong đó 457 đạt và 16 bỏ qua. Kịch bản T01-T16 đạt 16/16 trên lược đồ tách biệt. Số liệu được lưu trong artifact của từng lần chạy để có thể đối chiếu lại; các trường hợp bị bỏ qua không được coi là đã đạt.
+**Kết quả kiểm thử** gồm 483 trường hợp, trong đó 482 đạt và 1 bỏ qua. Kịch bản T01-T16 đạt 16/16 trên lược đồ tách biệt. Số liệu được lưu trong artifact của từng lần chạy để có thể đối chiếu lại; các trường hợp bị bỏ qua không được coi là đã đạt.
 
 **Hiệu năng đã đo** với 10.000 giao dịch đạt thông lượng nạp gần 9.000 dòng/giây và bộ nhớ đỉnh 67,2 MiB trên máy cá nhân. Kết quả phù hợp quy mô của bài thực hành. Nhóm chưa có phép đo trên dữ liệu lớn hơn để kết luận khả năng mở rộng.
 
@@ -1116,8 +1116,8 @@ python -m etl dq-trend --last 5 --config config/etl.yaml
 
 ```bash
 export ETL_TEST_ISOLATED=1
-export SOURCE_DB=payment_rpt
-export TARGET_DB=edu_dw_rpt
+export SOURCE_DB=payment_db_rpt2
+export TARGET_DB=edu_dw_rpt2
 python -m pytest tests -q
 python -m pytest tests -q -m "not integration"
 python scripts/acceptance.py

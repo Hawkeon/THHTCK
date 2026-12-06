@@ -1,0 +1,15 @@
+2026-12-06 15:45:30,508 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl | Pipeline start: batch=f1486c78-a02b-4ff9-898f-627ac1971747 mode=FULL
+2026-12-06 15:45:30,508 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl | Chaos scenario: mid_load
+2026-12-06 15:45:30,516 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.lock | Acquired run lock 'etl_pipeline_run'
+2026-12-06 15:45:30,546 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.batch | Created batch f1486c78-a02b-4ff9-898f-627ac1971747 (mode=FULL)
+2026-12-06 15:45:30,590 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\conger\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\conger\docs\evidence\runs\run_f1486c78-a02b-4ff9-898f-627ac1971747\landing\students.csv
+2026-12-06 15:45:30,674 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.extract | Extracted payments: rows=60 source=payment_db_rpt2.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\conger\docs\evidence\runs\run_f1486c78-a02b-4ff9-898f-627ac1971747\landing\payments.jsonl
+2026-12-06 15:45:30,703 | WARNING | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.transform | invalid optional email; storing NULL (row_no=58): abc@
+2026-12-06 15:45:30,703 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.transform | transform_students input=60 valid=51 rejected=9 warnings=1
+2026-12-06 15:45:30,746 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.transform | transform_payments input=60 valid=47 rejected=13
+2026-12-06 15:45:30,784 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.load | Wrote 22 reject rows for batch f1486c78-a02b-4ff9-898f-627ac1971747
+2026-12-06 15:45:30,785 | WARNING | f1486c78-a02b-4ff9-898f-627ac1971747 | etl | DQ gate policy=warn, below minimum (load continues): validity=0.8167 < 0.9
+2026-12-06 15:45:30,850 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.load | Wrote 51 reject rows for batch f1486c78-a02b-4ff9-898f-627ac1971747
+2026-12-06 15:45:30,850 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.load | Students load: inserted=0 updated=0 skipped=51
+2026-12-06 15:45:30,851 | ERROR | f1486c78-a02b-4ff9-898f-627ac1971747 | etl | Pipeline failed: chaos mid_load: injected failure after students, before payments
+2026-12-06 15:45:30,870 | INFO | f1486c78-a02b-4ff9-898f-627ac1971747 | etl.batch | Finished batch f1486c78-a02b-4ff9-898f-627ac1971747 (status=FAILED)

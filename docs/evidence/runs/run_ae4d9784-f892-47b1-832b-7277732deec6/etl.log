@@ -1,0 +1,12 @@
+2026-12-06 15:45:29,144 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl | Pipeline start: batch=ae4d9784-f892-47b1-832b-7277732deec6 mode=FULL
+2026-12-06 15:45:29,145 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl | Chaos scenario: target_down
+2026-12-06 15:45:29,152 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.lock | Acquired run lock 'etl_pipeline_run'
+2026-12-06 15:45:29,183 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.batch | Created batch ae4d9784-f892-47b1-832b-7277732deec6 (mode=FULL)
+2026-12-06 15:45:29,250 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\conger\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\conger\docs\evidence\runs\run_ae4d9784-f892-47b1-832b-7277732deec6\landing\students.csv
+2026-12-06 15:45:29,341 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.extract | Extracted payments: rows=60 source=payment_db_rpt2.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\conger\docs\evidence\runs\run_ae4d9784-f892-47b1-832b-7277732deec6\landing\payments.jsonl
+2026-12-06 15:45:29,370 | WARNING | ae4d9784-f892-47b1-832b-7277732deec6 | etl.transform | invalid optional email; storing NULL (row_no=58): abc@
+2026-12-06 15:45:29,370 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.transform | transform_students input=60 valid=51 rejected=9 warnings=1
+2026-12-06 15:45:29,402 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.transform | transform_payments input=60 valid=47 rejected=13
+2026-12-06 15:45:29,436 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.load | Wrote 22 reject rows for batch ae4d9784-f892-47b1-832b-7277732deec6
+2026-12-06 15:45:29,436 | ERROR | ae4d9784-f892-47b1-832b-7277732deec6 | etl | Pipeline failed: DB_UNAVAILABLE: chaos target_down (simulated outage at load boundary)
+2026-12-06 15:45:29,448 | INFO | ae4d9784-f892-47b1-832b-7277732deec6 | etl.batch | Finished batch ae4d9784-f892-47b1-832b-7277732deec6 (status=FAILED)

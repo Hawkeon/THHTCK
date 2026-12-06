@@ -1,0 +1,17 @@
+2026-12-06 15:45:28,207 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl | Pipeline start: batch=ccfc0996-c720-4aa2-b126-b5c87ac29ceb mode=FULL
+2026-12-06 15:45:28,215 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.lock | Acquired run lock 'etl_pipeline_run'
+2026-12-06 15:45:28,254 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.batch | Created batch ccfc0996-c720-4aa2-b126-b5c87ac29ceb (mode=FULL)
+2026-12-06 15:45:28,317 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.extract | Extracted students: rows=60 sha256=1d51c22811e1fd6bbed1d6031065d1b8381d584a11a336ff387ab1676d8c06e5 source=C:\Users\Admin\orca\workspaces\baicuoiky\conger\data\raw\sinh_vien.csv landing=C:\Users\Admin\orca\workspaces\baicuoiky\conger\docs\evidence\runs\run_ccfc0996-c720-4aa2-b126-b5c87ac29ceb\landing\students.csv
+2026-12-06 15:45:28,380 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.extract | Extracted payments: rows=60 source=payment_db_rpt2.thanh_toan landing=C:\Users\Admin\orca\workspaces\baicuoiky\conger\docs\evidence\runs\run_ccfc0996-c720-4aa2-b126-b5c87ac29ceb\landing\payments.jsonl
+2026-12-06 15:45:28,411 | WARNING | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.transform | invalid optional email; storing NULL (row_no=58): abc@
+2026-12-06 15:45:28,411 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.transform | transform_students input=60 valid=51 rejected=9 warnings=1
+2026-12-06 15:45:28,445 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.transform | transform_payments input=60 valid=47 rejected=13
+2026-12-06 15:45:28,473 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.load | Wrote 22 reject rows for batch ccfc0996-c720-4aa2-b126-b5c87ac29ceb
+2026-12-06 15:45:28,473 | WARNING | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl | DQ gate policy=warn, below minimum (load continues): validity=0.8167 < 0.9
+2026-12-06 15:45:28,503 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.load | Wrote 51 reject rows for batch ccfc0996-c720-4aa2-b126-b5c87ac29ceb
+2026-12-06 15:45:28,504 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.load | Students load: inserted=0 updated=0 skipped=51
+2026-12-06 15:45:28,522 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.load | Wrote 47 reject rows for batch ccfc0996-c720-4aa2-b126-b5c87ac29ceb
+2026-12-06 15:45:28,522 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.load | Payments load: inserted=0 updated=0 skipped=47
+2026-12-06 15:45:28,578 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.batch | Updated batch ccfc0996-c720-4aa2-b126-b5c87ac29ceb counts: {'extracted': 120, 'valid': 98, 'rejected': 120, 'inserted': 0, 'updated': 0, 'skipped': 98}
+2026-12-06 15:45:28,612 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl.batch | Finished batch ccfc0996-c720-4aa2-b126-b5c87ac29ceb (status=SUCCESS)
+2026-12-06 15:45:28,612 | INFO | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | etl | Pipeline finished: batch=ccfc0996-c720-4aa2-b126-b5c87ac29ceb status=SUCCESS mode=FULL rejects=120 (transform=22 stale=98) students={'inserted': 0, 'updated': 0, 'skipped': 51} payments={'inserted': 0, 'updated': 0, 'skipped': 47} watermarks={'students': datetime.datetime(2025, 6, 2, 5, 0), 'payments': datetime.datetime(2025, 6, 2, 11, 0)}

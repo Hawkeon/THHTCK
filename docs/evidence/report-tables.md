@@ -1,15 +1,19 @@
 # Report tables — Auditable ETL (phase 2 C)
 
-Generated 2026-12-01 23:07:09. Every number below comes from the recorded run.
+Generated 2026-12-06 15:45:34. Every number below comes from the recorded run.
 
-## Test matrix (T01-T12)
+## Test matrix (T01-T16)
 
 | Code | Scenario | Result |
 |---|---|---|
+| T16 | Runtime configuration reaches the specified test instance | PASS |
 | T01 | Full pytest suite green | PASS |
 | T02 | DB pre-state recorded (dim/fact counts) | PASS |
 | T03 | Clean run 1 loads rows | PASS |
 | T04 | Run 2 idempotent (inserted=0, totals unchanged) | PASS |
+| T13 | Both FULL runs reconcile counts and reject contents | PASS |
+| T14 | Both FULL runs reconcile load-time stale audit | PASS |
+| T15 | Both FULL runs have valid artifacts bound to their audit batch | PASS |
 | T05 | Chaos target_down fails cleanly | PASS |
 | T06 | Chaos bad_header fails cleanly | PASS |
 | T07 | Chaos mid_load fails cleanly | PASS |
@@ -23,8 +27,8 @@ Generated 2026-12-01 23:07:09. Every number below comes from the recorded run.
 
 | Run | batch_id | status | inserted | updated | skipped |
 |---|---|---|---|---|---|
-| run 1 | 382f6612-b6a9-422e-8a33-fd529896c920 | SUCCESS | 0 | 0 | 98 |
-| run 2 | 7967d70d-154b-4b8f-a68e-48f4b48768fb | SUCCESS | 0 | 0 | 98 |
+| run 1 | 60ee5eb3-0c52-4327-922a-812c74fb6f5b | SUCCESS | 98 | 0 | 0 |
+| run 2 | ccfc0996-c720-4aa2-b126-b5c87ac29ceb | SUCCESS | 0 | 0 | 98 |
 
 ## DQ scorecard (run 1)
 
@@ -38,11 +42,11 @@ Generated 2026-12-01 23:07:09. Every number below comes from the recorded run.
 
 ## Replay artifact reconciliation
 
-Run 2 (replay) batch `7967d70d-154b-4b8f-a68e-48f4b48768fb` ([artifact files](runs/run_7967d70d-154b-4b8f-a68e-48f4b48768fb/)):
+Run 2 (replay) batch `ccfc0996-c720-4aa2-b126-b5c87ac29ceb` ([artifact files](runs/run_ccfc0996-c720-4aa2-b126-b5c87ac29ceb/)):
 
 | Check | Value |
 |---|---|
-| Artifact directory | [`runs/run_7967d70d-154b-4b8f-a68e-48f4b48768fb/`](runs/run_7967d70d-154b-4b8f-a68e-48f4b48768fb/) |
+| Artifact directory | [`runs/run_ccfc0996-c720-4aa2-b126-b5c87ac29ceb/`](runs/run_ccfc0996-c720-4aa2-b126-b5c87ac29ceb/) |
 | `etl_batch.rejected` (transform + load-time stale) | 120 |
 | transform rejects (`counts.json`, stage-scoped) | 22 |
 | `etl_reject` rows for the batch | 120 (including 98 `STALE_RECORD`) |

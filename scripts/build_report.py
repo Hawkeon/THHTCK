@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import re
+from copy import deepcopy
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 from docx import Document
@@ -551,6 +553,8 @@ class ReportWriter:
     # -- low level -----------------------------------------------------
     def _new_section(self, fmt=None, start=None, page_numbers=False):
         section = self.doc.add_section(WD_SECTION.NEW_PAGE)
+        section.page_width = Cm(21)
+        section.page_height = Cm(29.7)
         section.top_margin = Cm(3)
         section.bottom_margin = Cm(3)
         section.left_margin = Cm(3)
@@ -610,7 +614,65 @@ class ReportWriter:
         return paragraph
 
     # -- block writers -------------------------------------------------
+    def _write_template_cover(self, text, first, template_path):
+        """Fill a cover-only DOCX while preserving its native drawing layout."""
+        template = Document(template_path)
+        fields = dict(re.findall(r"^\*\*(.+?):\*\*\s*(.+)$", text, re.MULTILINE))
+        title = re.search(r"^#{1,3}\s+(.+)$", text, re.MULTILINE)
+        if title is None:
+            raise ValueError("Cover requires a project title heading")
+        values = {
+            "TOPIC": title.group(1),
+            "COURSE": fields["Môn học"].upper(),
+            "CLASS": fields["Lớp"],
+            "LECTURER": fields["Giảng viên hướng dẫn"],
+            "DATE": fields["Địa điểm và ngày"],
+        }
+        for number in range(1, 4):
+            name, student_id = fields[f"Sinh viên {number}"].rsplit(", ", 1)
+            values[f"STUDENT_{number}"] = name
+            values[f"ID_{number}"] = student_id
+
+        if first:
+            section, reference = self.doc.sections[0], template.sections[0]
+            for attribute in ("page_width", "page_height", "top_margin",
+                              "bottom_margin", "left_margin", "right_margin"):
+                setattr(section, attribute, getattr(reference, attribute))
+            self.doc.core_properties.author = "; ".join(
+                values[f"STUDENT_{number}"] for number in range(1, 4)
+            )
+
+        self.pending_break = False
+        drawing_id = self.doc.part.next_id
+        elements = list(template._element.body)[:-1]  # Exclude its section properties.
+        for index, element in enumerate(elements):
+            clone = deepcopy(element)
+            for node in clone.xpath(".//w:t"):
+                node.text = re.sub(
+                    r"\{\{([A-Z_0-9]+)\}\}",
+                    lambda match: values[match.group(1)],
+                    node.text or "",
+                )
+            for blip in clone.xpath(".//a:blip"):
+                relation = blip.get(qn("r:embed"))
+                if relation:
+                    part = template.part.related_parts[relation]
+                    new_relation, _ = self.doc.part.get_or_add_image(BytesIO(part.blob))
+                    blip.set(qn("r:embed"), new_relation)
+            for drawing in clone.xpath(".//wp:docPr"):
+                drawing.set("id", str(drawing_id))
+                drawing_id += 1
+            if index == 0 and not first:
+                before = OxmlElement("w:pageBreakBefore")
+                clone.get_or_add_pPr().append(before)
+            self.doc._element.body.insert(len(self.doc._element.body) - 1, clone)
+        self.just_broke = False
+
     def write_cover(self, text, first):
+        template = self.source.parent / "templates" / "cover.docx"
+        if template.exists():
+            self._write_template_cover(text, first, template)
+            return
         if first:
             for _ in range(3):
                 self.doc.add_paragraph()
@@ -668,14 +730,18 @@ class ReportWriter:
 
         paragraph = self.doc.add_heading(level=level)
         paragraph.paragraph_format.first_line_indent = Cm(0)
-        run = paragraph.add_run(text)
+        if level == 1 and text == "PHÂN CÔNG CÔNG VIỆC":
+            paragraph.paragraph_format.page_break_before = True
         size = Pt(16) if level == 1 else Pt(14)
-        set_run_font(run, size=size, bold=True, italic=(level == 3))
+        add_inline(paragraph, text, size=size, base_bold=True)
+        if level == 3:
+            for run in paragraph.runs:
+                run.italic = True
         self.just_broke = False
 
-    def write_paragraph(self, text):
+    def write_paragraph(self, text, align=WD_ALIGN_PARAGRAPH.JUSTIFY):
         self._consume_break()
-        self._body_paragraph(text)
+        self._body_paragraph(text, align=align)
 
     def write_list(self, text):
         self._consume_break()
@@ -699,6 +765,7 @@ class ReportWriter:
     def write_code(self, text):
         self._consume_break()
         paragraph = self.doc.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
         paragraph.paragraph_format.first_line_indent = Cm(0)
         paragraph.paragraph_format.left_indent = Cm(0.8)
         paragraph.paragraph_format.line_spacing = 1.0
@@ -722,6 +789,8 @@ class ReportWriter:
         set_cell_margins(table)
         size = Pt(12) if columns <= 4 else Pt(11) if columns <= 6 else Pt(10)
         for r_idx, row in enumerate(rows):
+            row_properties = table.rows[r_idx]._tr.get_or_add_trPr()
+            row_properties.append(OxmlElement("w:cantSplit"))
             for c_idx in range(columns):
                 cell = table.cell(r_idx, c_idx)
                 cell.text = ""
@@ -730,6 +799,7 @@ class ReportWriter:
                 paragraph.paragraph_format.line_spacing = 1.15
                 paragraph.paragraph_format.space_before = Pt(1)
                 paragraph.paragraph_format.space_after = Pt(1)
+                paragraph.paragraph_format.keep_with_next = r_idx == 0
                 paragraph.alignment = (
                     WD_ALIGN_PARAGRAPH.CENTER if r_idx == 0
                     else WD_ALIGN_PARAGRAPH.LEFT
@@ -804,6 +874,7 @@ class ReportWriter:
     def build(self):
         blocks = parse_markdown(self.source.read_text(encoding="utf-8"))
         cover_count = 0
+        in_references = False
         for block in blocks:
             if block.kind == "cover":
                 self.write_cover(block.text, first=(cover_count == 0))
@@ -817,13 +888,18 @@ class ReportWriter:
             elif block.kind == "tof":
                 self.write_list_of("H")
             elif block.kind == "h1":
+                in_references = block.text == "TÀI LIỆU THAM KHẢO"
                 self.write_heading(1, block.text)
             elif block.kind == "h2":
                 self.write_heading(2, block.text)
             elif block.kind == "h3":
                 self.write_heading(3, block.text)
             elif block.kind == "paragraph":
-                self.write_paragraph(block.text)
+                self.write_paragraph(
+                    block.text,
+                    align=(WD_ALIGN_PARAGRAPH.LEFT if in_references
+                           else WD_ALIGN_PARAGRAPH.JUSTIFY),
+                )
             elif block.kind == "list":
                 self.write_list(block.text)
             elif block.kind == "quote":

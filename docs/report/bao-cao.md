@@ -3,7 +3,7 @@
 **HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG**
 **VIỆN KHOA HỌC KỸ THUẬT BƯU ĐIỆN**
 
-**BÁO CÁO CUỐI KỲ**
+**BÁO CÁO CUỐI KỲ - NHÓM 27**
 
 # XÂY DỰNG QUY TRÌNH ETL ĐỂ ĐỒNG BỘ VÀ CHUẨN HÓA DỮ LIỆU
 
@@ -37,7 +37,7 @@ Ba thành viên chia việc theo ba tầng của quy trình ETL, mỗi tầng do
 | 2 | Phan Hải Đức | B24DCCC072 | Biến đổi và chất lượng dữ liệu (B) | Chuẩn hoá; quy tắc kiểm tra; đối chiếu DQ; phân loại reject `etl_reject`; scorecard; kiểm thử biến đổi | `etl/transform.py`, `etl/rules.py`, `etl/dq.py`, `tests/test_transform.py`, `tests/test_dq.py` | 35% |
 | 3 | Nguyễn Tùng Dương | B24DCCC088 | Nạp và điều phối (C) | Nạp SCD Type 2; điều phối pipeline; batch audit; verify; doctor; khoá và thử lại; lưu trữ vòng đời; kịch bản nghiệm thu | `etl/load.py`, `etl/pipeline.py`, `etl/verify.py`, `etl/doctor.py`, `scripts/acceptance.py` | 35% |
 
-*Ghi chú: Lớp học phần RIPT1305-20261-02.*
+*Ghi chú: Lớp học phần RIPT1305-20261-02. Nhóm 27.*
 
 [[PAGEBREAK]]
 

@@ -1,0 +1,5 @@
+2026-12-01 23:07:04,351 | INFO | 12aa17a9-d320-4ab8-9a35-3d450c54e94a | etl | Pipeline start: batch=12aa17a9-d320-4ab8-9a35-3d450c54e94a mode=FULL
+2026-12-01 23:07:04,351 | INFO | 12aa17a9-d320-4ab8-9a35-3d450c54e94a | etl | Chaos scenario: bad_header
+2026-12-01 23:07:04,363 | INFO | 12aa17a9-d320-4ab8-9a35-3d450c54e94a | etl.batch | Created batch 12aa17a9-d320-4ab8-9a35-3d450c54e94a (mode=FULL)
+2026-12-01 23:07:04,364 | ERROR | 12aa17a9-d320-4ab8-9a35-3d450c54e94a | etl | Pipeline failed: INVALID_HEADER: expected ['ma_sv', 'ho_ten', 'ngay_sinh', 'email', 'lop', 'khoa', 'updated_at'], got ['ma_sv', 'ten_sai', 'ngay_sinh', 'email', 'lop', 'khoa', 'updated_at']
+2026-12-01 23:07:04,383 | INFO | 12aa17a9-d320-4ab8-9a35-3d450c54e94a | etl.batch | Finished batch 12aa17a9-d320-4ab8-9a35-3d450c54e94a (status=FAILED)

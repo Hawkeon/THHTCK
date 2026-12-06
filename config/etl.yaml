@@ -14,7 +14,27 @@ rules:
   email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 batch:
+  # full (default) or incremental. CLI --incremental overrides this.
   mode: full
+
+# Concurrent runs are refused via one MySQL advisory lock. GET_LOCK waits
+# timeout_seconds for the holder to finish; 0 refuses immediately.
+lock:
+  name: etl_pipeline_run
+  timeout_seconds: 10
+
+# Only transient MySQL errors (1205/1213/2006/2013) are retried. Backoff is
+# exponential with jitter: min(max_delay, base * 2**(n-1)) scaled to [cap/2, cap].
+retry:
+  attempts: 3
+  base_delay_seconds: 0.2
+  max_delay_seconds: 5.0
+
+incremental:
+  # Optional late-arrival window in seconds. 0 keeps the strict
+  # updated_at > watermark boundary; a positive value re-extracts rows inside
+  # the overlap window (the idempotent load de-duplicates them).
+  overlap_seconds: 0
 
 source:
   expected_columns:
@@ -27,6 +47,33 @@ source:
     - trang_thai
     - updated_at
 
+verify:
+  # Optional post-load integrity gate. `false` keeps verify an explicit
+  # read-only command; `true` runs it after the load and marks the batch
+  # FAILED when any check fails.
+  enabled: false
+
 dq:
+  # Informational flags (unchanged): warn/fail levels for the report.
   warn_below: 0.90
   fail_below: 0.75
+  # Enforceable gate. policy=warn only logs; policy=fail aborts the batch
+  # before dim/fact when any dimension is below its minimum. Omit the keys to
+  # keep the report-only behaviour.
+  policy: warn
+  min_thresholds:
+    completeness: 0.90
+    validity: 0.90
+    uniqueness: 0.95
+    consistency: 0.95
+    timeliness: 0.95
+
+retention:
+  # Default number of most recent terminal batches kept by
+  # `python -m etl retention`; RUNNING batches are always protected.
+  keep: 10
+
+doctor:
+  # Free disk space (MB) required under paths.artifacts_dir before a run.
+  # `python -m etl doctor --min-free-mb N` overrides it for one invocation.
+  min_free_disk_mb: 64

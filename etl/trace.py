@@ -26,11 +26,18 @@ Assumptions:
   then any string value in the record (the raw row), so a payment rejected
   because of a bad student id is still attributed to that student.
 - ``found`` is true when staging, a reject, or a target row matched.
+- For a SCD2 student, ``target.row`` is the open version (then the latest one
+  by ``valid_from``), so the trace reports the current dimension image.
+- Staging/reject output is bounded to the ``last`` most recent *matching*
+  batches (default 3), ordered by ``etl_batch.started_at`` with ``batch_id``
+  as the deterministic tie-breaker. ``last=0`` returns all matching history.
+  Nothing is pruned: the rows stay in the warehouse for audit.
 """
 
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any, Callable
 
 from .config import Settings, get_settings
@@ -85,6 +92,8 @@ _STUDENT_TARGET_SQL = """
     FROM dim_sinh_vien d
     LEFT JOIN etl_batch b ON b.batch_id = d.etl_batch_id
     WHERE d.ma_sv = %s
+    ORDER BY d.is_current DESC, d.valid_from DESC, d.student_sk DESC
+    LIMIT 1
 """
 
 _PAYMENT_TARGET_SQL = """
@@ -97,6 +106,10 @@ _PAYMENT_TARGET_SQL = """
 """
 
 _BATCH_FIELDS = ("status", "run_mode", "started_at", "finished_at")
+
+_BATCHES_SQL = "SELECT batch_id, started_at FROM etl_batch"
+
+DEFAULT_TRACE_LAST = 3
 
 _STUDENT_REJECT_KEYS = ("ma_sv_raw", "ma_sv", "ma_sinh_vien")
 _PAYMENT_REJECT_KEYS = ("ma_giao_dich_raw", "ma_giao_dich")
@@ -211,10 +224,82 @@ def _lookup_target(
     return {"table": table, "row": target_row, "batch": batch}
 
 
+def _batch_rank(
+    batch_id: str, started_at: datetime | None
+) -> tuple[int, datetime, str]:
+    """Sort key for ``etl_batch.started_at`` with a deterministic tie-breaker.
+
+    A batch missing from ``etl_batch`` (or with a null timestamp) ranks below
+    every dated batch; ``batch_id`` breaks ties in both directions.
+    """
+    if started_at is None:
+        return (0, datetime.min, batch_id)
+    return (1, started_at, batch_id)
+
+
+def _batch_ranks(connection: Any) -> dict[str, tuple[int, datetime, str]]:
+    with connection.cursor() as cursor:
+        cursor.execute(_BATCHES_SQL)
+        return {
+            row["batch_id"]: _batch_rank(row["batch_id"], row.get("started_at"))
+            for row in cursor.fetchall()
+        }
+
+
+def _limit_history(
+    staging: list[dict[str, Any]],
+    rejects: list[dict[str, Any]],
+    ranks: dict[str, tuple[int, datetime, str]],
+    last: int | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Keep staging/reject hits from the ``last`` most recent matching batches.
+
+    Matching batches are ranked by their own ``started_at``, never by the
+    global batch list, so a key that only appears in older history is still
+    found. ``last=0`` (or ``None``) keeps every matching batch.
+    """
+    if last is not None and last < 0:
+        raise ValueError("last must be non-negative")
+
+    matching = {hit["batch_id"] for hit in staging} | {
+        hit["batch_id"] for hit in rejects
+    }
+    if not matching:
+        return [], []
+
+    def rank(batch_id: str) -> tuple[int, datetime, str]:
+        return ranks.get(batch_id, _batch_rank(batch_id, None))
+
+    if last == 0 or last is None:
+        selected = set(matching)
+    else:
+        newest_first = sorted(matching, key=rank, reverse=True)
+        selected = set(newest_first[:last])
+
+    oldest_first = sorted(selected, key=rank)
+    position = {batch_id: index for index, batch_id in enumerate(oldest_first)}
+
+    limited_staging = sorted(
+        (hit for hit in staging if hit["batch_id"] in selected),
+        key=lambda hit: (position[hit["batch_id"]], hit["row_no"]),
+    )
+    limited_rejects = sorted(
+        (hit for hit in rejects if hit["batch_id"] in selected),
+        key=lambda hit: (
+            position[hit["batch_id"]],
+            hit["row_no"] is None,
+            hit["row_no"] or 0,
+            hit["rule_code"],
+        ),
+    )
+    return limited_staging, limited_rejects
+
+
 def _trace(
     kind: str,
     key_input: str | None,
     settings: Settings | None,
+    last: int | None = DEFAULT_TRACE_LAST,
 ) -> dict[str, Any]:
     resolved = settings or get_settings()
     normalize = _normalizer(resolved, kind)
@@ -245,6 +330,10 @@ def _trace(
             normalize,
         )
         rejects = _scan_rejects(connection, key, normalize, preferred_keys)
+        staging, rejects = _limit_history(
+            staging, rejects, _batch_ranks(connection), last
+        )
+        # The target row is always checked, independent of the history window.
         target = _lookup_target(connection, target_sql, table, key)
 
     found = bool(staging or rejects or target["row"] is not None)
@@ -259,17 +348,25 @@ def _trace(
 
 
 def trace_student(
-    ma_sv: str, settings: Settings | None = None
+    ma_sv: str,
+    settings: Settings | None = None,
+    last: int | None = DEFAULT_TRACE_LAST,
 ) -> dict[str, Any]:
-    """Trace one student key across staging, rejects and dim_sinh_vien."""
-    return _trace("student", ma_sv, settings)
+    """Trace one student key across staging, rejects and dim_sinh_vien.
+
+    ``last`` bounds staging/reject history to the N most recent matching
+    batches; ``0`` returns everything. The target row is always checked.
+    """
+    return _trace("student", ma_sv, settings, last)
 
 
 def trace_payment(
-    ma_giao_dich: str, settings: Settings | None = None
+    ma_giao_dich: str,
+    settings: Settings | None = None,
+    last: int | None = DEFAULT_TRACE_LAST,
 ) -> dict[str, Any]:
     """Trace one payment key across staging, rejects and fact_thanh_toan."""
-    return _trace("payment", ma_giao_dich, settings)
+    return _trace("payment", ma_giao_dich, settings, last)
 
 
 def render_trace_json(result: dict[str, Any]) -> str:

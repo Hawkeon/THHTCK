@@ -1,0 +1,2 @@
+# Docker executes these files in Linux, including checkouts on Windows.
+*.sh text eol=lf

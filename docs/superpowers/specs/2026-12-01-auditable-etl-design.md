@@ -40,12 +40,12 @@ Thêm mã reject mới `INVALID_SCHEMA` (fatal, dùng khi schema nguồn MySQL l
 
 Interface:
 ```
-python -m etl trace --ma-sv SV005 [--json]
-python -m etl trace --ma-giao-dich GD000005 [--json]
+python -m etl trace --ma-sv SV005 [--last N] [--json]
+python -m etl trace --ma-giao-dich GD000005 [--last N] [--json]
 ```
 Hành vi (read-only, một connection tới `edu_dw`):
-1. Quét `stg_sinh_vien`/`stg_thanh_toan` toàn bộ batch: khớp key sau khi normalize bằng rule của B (tái sử dụng `etl/rules.py`, không viết lại).
-2. Tìm `etl_reject` liên quan (so khớp key trong `raw_record` đã normalize).
+1. Quét `stg_sinh_vien`/`stg_thanh_toan` để tìm batch khớp key sau khi normalize bằng rule của B (tái sử dụng `etl/rules.py`, không viết lại).
+2. Tìm `etl_reject` liên quan (so khớp key trong `raw_record` đã normalize). Staging/reject chỉ giữ N **batch khớp** gần nhất (`--last`, mặc định 3; `0` = toàn bộ), xếp theo `etl_batch.started_at` với `batch_id` làm tie-breaker. Không prune dữ liệu trong kho — chỉ giới hạn phạm vi trace trả về; dòng đích luôn được kiểm tra.
 3. Tìm `dim_sinh_vien`/`fact_thanh_toan` theo key tự nhiên, kèm `etl_batch_id` → join `etl_batch` (status, run_mode, thời điểm).
 4. In timeline dạng text (mặc định) hoặc JSON (`--json`, schema cố định để test).
 

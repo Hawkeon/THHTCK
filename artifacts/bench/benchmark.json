@@ -1,0 +1,125 @@
+{
+  "config": {
+    "payment_rows": 100020,
+    "python": "3.12.7",
+    "rows": 100000,
+    "seed": 42,
+    "source_db": "payment_db_bench",
+    "student_rows": 1018,
+    "students": 999,
+    "target_db": "edu_dw_bench"
+  },
+  "counts": {
+    "load": {
+      "payments": {
+        "inserted": 99757,
+        "skipped": 0,
+        "updated": 0
+      },
+      "students": {
+        "inserted": 999,
+        "skipped": 0,
+        "updated": 0
+      }
+    },
+    "payments": {
+      "input": 100020,
+      "rejected": 263,
+      "valid": 99757
+    },
+    "students": {
+      "input": 1018,
+      "rejected": 19,
+      "valid": 999
+    }
+  },
+  "generated_at": "2026-12-04T04:09:44+00:00",
+  "memory": {
+    "peak_rss_bytes": 330231808,
+    "peak_rss_mib": 314.93
+  },
+  "pipeline_exit_code": 0,
+  "pipeline_run_dir": "artifacts\\bench\\pipeline\\run_121512d4-4426-4703-b0bd-314c01822df7",
+  "profile": null,
+  "stages": [
+    {
+      "rows": null,
+      "rows_per_sec": null,
+      "seconds": 0.045656,
+      "stage": "setup_and_create_batch"
+    },
+    {
+      "rows": 1018,
+      "rows_per_sec": 2293.061349527422,
+      "seconds": 0.443948,
+      "stage": "extract_students"
+    },
+    {
+      "rows": 100020,
+      "rows_per_sec": 16545.93581559867,
+      "seconds": 6.044989,
+      "stage": "extract_payments"
+    },
+    {
+      "rows": 1018,
+      "rows_per_sec": 14892.403118919789,
+      "seconds": 0.068357,
+      "stage": "transform_students"
+    },
+    {
+      "rows": null,
+      "rows_per_sec": null,
+      "seconds": 0.007645,
+      "stage": "known_student_ids"
+    },
+    {
+      "rows": 100020,
+      "rows_per_sec": 16058.134234892197,
+      "seconds": 6.228619,
+      "stage": "transform_payments"
+    },
+    {
+      "rows": 282,
+      "rows_per_sec": 1068.9025176065682,
+      "seconds": 0.263822,
+      "stage": "load_rejects"
+    },
+    {
+      "rows": 100756,
+      "rows_per_sec": 21793.793886464016,
+      "seconds": 4.623151,
+      "stage": "load"
+    },
+    {
+      "rows": 0,
+      "rows_per_sec": null,
+      "seconds": 0.030436,
+      "stage": "stale_rejects_read"
+    },
+    {
+      "rows": 282,
+      "rows_per_sec": 12862.616310892174,
+      "seconds": 0.021924,
+      "stage": "dq_report_and_artifacts"
+    },
+    {
+      "rows": null,
+      "rows_per_sec": null,
+      "seconds": 0.050904,
+      "stage": "update_batch_counts"
+    },
+    {
+      "rows": null,
+      "rows_per_sec": null,
+      "seconds": 0.021818,
+      "stage": "finish_batch"
+    }
+  ],
+  "throughput": {
+    "input_rows": 101038,
+    "input_rows_per_sec": 5360.332713482305,
+    "load_rows": 100756,
+    "load_rows_per_sec": 21793.793886464016
+  },
+  "wall_seconds": 18.849203
+}

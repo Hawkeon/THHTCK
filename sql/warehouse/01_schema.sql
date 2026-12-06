@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS stg_thanh_toan (
   KEY idx_stg_tt_batch (batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- SCD Type 2 history. One row per student version; ``ma_sv`` is the business
+-- key and ``student_sk`` stays the surrogate key referenced by the fact table.
+-- Exactly one open version per ``ma_sv`` (``is_current = 1``, ``valid_to``
+-- NULL) is maintained by ``etl.load.load_students`` and asserted by the tests.
 CREATE TABLE IF NOT EXISTS dim_sinh_vien (
   student_sk BIGINT NOT NULL AUTO_INCREMENT,
   ma_sv VARCHAR(10) NOT NULL,
@@ -53,11 +57,20 @@ CREATE TABLE IF NOT EXISTS dim_sinh_vien (
   lop VARCHAR(20) NULL,
   khoa VARCHAR(100) NULL,
   source_updated_at DATETIME NULL,
+  valid_from DATETIME(6) NOT NULL,
+  valid_to DATETIME(6) NULL,
+  is_current TINYINT(1) NOT NULL DEFAULT 1,
+  version INT NOT NULL DEFAULT 1,
   etl_batch_id CHAR(36) NOT NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (student_sk),
-  UNIQUE KEY uq_dim_sv_ma_sv (ma_sv),
-  KEY idx_dim_sv_source_updated (source_updated_at)
+  UNIQUE KEY uq_dim_sv_ma_sv_version (ma_sv, version),
+  KEY idx_dim_sv_ma_sv_current (ma_sv, is_current),
+  KEY idx_dim_sv_validity (ma_sv, valid_from, valid_to),
+  KEY idx_dim_sv_source_updated (source_updated_at),
+  CONSTRAINT chk_dim_sv_version CHECK (version >= 1),
+  CONSTRAINT chk_dim_sv_is_current CHECK (is_current IN (0, 1)),
+  CONSTRAINT chk_dim_sv_open_has_no_end CHECK (is_current = 0 OR valid_to IS NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fact_thanh_toan (
@@ -87,7 +100,7 @@ CREATE TABLE IF NOT EXISTS etl_batch (
   run_mode VARCHAR(20) NOT NULL DEFAULT 'FULL',
   status VARCHAR(20) NOT NULL DEFAULT 'RUNNING',
   source_file_hash VARCHAR(64) NULL,
-  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   finished_at DATETIME NULL,
   extracted INT NOT NULL DEFAULT 0,
   valid INT NOT NULL DEFAULT 0,
@@ -102,7 +115,20 @@ CREATE TABLE IF NOT EXISTS etl_batch (
   CONSTRAINT chk_batch_status
     CHECK (status IN ('RUNNING', 'SUCCESS', 'FAILED')),
   CONSTRAINT chk_batch_run_mode
-    CHECK (run_mode IN ('FULL', 'DRY_RUN'))
+    CHECK (run_mode IN ('FULL', 'DRY_RUN', 'INCREMENTAL'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Durable per-source watermark for incremental extraction (contracts §7.1).
+-- One row per source, advanced only in the SUCCESS transaction of a batch.
+CREATE TABLE IF NOT EXISTS etl_watermark (
+  source_name VARCHAR(50) NOT NULL,
+  watermark_at DATETIME(6) NULL,
+  last_batch_id CHAR(36) NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (source_name),
+  CONSTRAINT chk_watermark_source
+    CHECK (source_name IN ('students', 'payments'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS etl_reject (
@@ -114,8 +140,12 @@ CREATE TABLE IF NOT EXISTS etl_reject (
   rule_code VARCHAR(50) NOT NULL,
   reason VARCHAR(255) NOT NULL,
   disposition VARCHAR(20) NOT NULL DEFAULT 'REJECTED',
+  -- Stable identity for load-time stale rejects so a transient retry cannot
+  -- insert the same reject twice. Transform rejects leave it NULL.
+  dedup_key VARCHAR(64) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (reject_id),
+  UNIQUE KEY uq_reject_batch_dedup (batch_id, dedup_key),
   KEY idx_reject_batch (batch_id),
   KEY idx_reject_rule (rule_code),
   KEY idx_reject_source (source),

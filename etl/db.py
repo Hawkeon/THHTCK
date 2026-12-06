@@ -12,14 +12,19 @@ from .config import Settings
 from .errors import ConfigError
 
 
-@contextmanager
-def _connection(
+def open_connection(
     settings: Settings,
-    database: str,
+    database: str | None,
     autocommit: bool = False,
-) -> Iterator[pymysql.connections.Connection]:
+) -> pymysql.connections.Connection:
+    """Open one raw MySQL connection; the caller owns and must close it.
+
+    There is no pool in this project, so every caller gets a fresh connection.
+    Session-scoped state such as ``GET_LOCK`` therefore belongs to exactly the
+    connection returned here.
+    """
     try:
-        connection = pymysql.connect(
+        return pymysql.connect(
             host=settings.db.host,
             port=settings.db.port,
             user=settings.db.user,
@@ -33,14 +38,35 @@ def _connection(
             write_timeout=30,
         )
     except pymysql.MySQLError as exc:
-        raise ConfigError(
-            f"Cannot connect to MySQL database {database!r}: {exc}"
-        ) from exc
+        target = f"database {database!r}" if database else "server"
+        raise ConfigError(f"Cannot connect to MySQL {target}: {exc}") from exc
 
+
+@contextmanager
+def _connection(
+    settings: Settings,
+    database: str,
+    autocommit: bool = False,
+) -> Iterator[pymysql.connections.Connection]:
+    connection = open_connection(settings, database, autocommit)
     try:
         yield connection
     finally:
         connection.close()
+
+
+@contextmanager
+def server_connection(
+    settings: Settings,
+    autocommit: bool = True,
+) -> Iterator[pymysql.connections.Connection]:
+    """Server-level connection with no default schema selected.
+
+    Used by read-only metadata checks (``python -m etl doctor``) so a missing
+    schema can be reported instead of failing the connection itself.
+    """
+    with _connection(settings, None, autocommit) as connection:
+        yield connection
 
 
 @contextmanager
@@ -73,7 +99,13 @@ def transaction(
         yield connection
         connection.commit()
     except Exception:
-        connection.rollback()
+        # A dead connection (2006/2013) cannot roll back; let the connection
+        # close release the server-side transaction and keep the ORIGINAL
+        # error so the retry layer can classify it.
+        try:
+            connection.rollback()
+        except pymysql.MySQLError:
+            pass
         raise
 
 

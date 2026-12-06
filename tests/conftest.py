@@ -1,12 +1,13 @@
-"""Shared fixtures for the stream C tests.
+"""Fixtures for an exclusively owned test MySQL instance.
 
-The load/batch tests talk to the shared MySQL instance from docker-compose.yml.
-They only touch their own rows: unique ``SV98x`` / ``GD98xxxx`` ids and one
-batch id per test, all removed again afterwards.
+DB tests require explicit operator ownership, a session advisory lock and full
+row restoration of source, warehouse, staging, audit and watermark state.
+Never point these fixtures at a shared demo or application database.
 """
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -19,6 +20,60 @@ from etl.batch import create_batch
 from etl.config import PROJECT_ROOT, Settings, load_settings
 from etl.db import target_connection
 from etl.errors import ConfigError
+from tests.db_isolation import preserve_database
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Normalize legacy db markers before pytest's -m selection runs."""
+    for item in items:
+        if item.get_closest_marker("db") and not item.get_closest_marker("integration"):
+            item.add_marker(pytest.mark.integration)
+
+
+@pytest.fixture(autouse=True)
+def pure_database_tripwire(request: pytest.FixtureRequest, monkeypatch):
+    """An unmarked test must never open MySQL, including imported aliases."""
+    if request.node.get_closest_marker("integration") or request.node.get_closest_marker("db"):
+        return
+
+    def forbidden_connect(*args, **kwargs):
+        pytest.fail("Unmarked test attempted MySQL connection; mark it integration")
+
+    monkeypatch.setattr(pymysql.connections.Connection, "connect", forbidden_connect)
+
+
+@pytest.fixture(scope="session")
+def exclusive_test_database():
+    """Require explicit ownership and exclude concurrent pytest processes."""
+    if os.environ.get("ETL_TEST_ISOLATED") != "1":
+        pytest.fail(
+            "Integration tests restore both configured schemas. Provision a dedicated "
+            "test MySQL instance and set ETL_TEST_ISOLATED=1; never use the demo DB."
+        )
+    configured = load_settings()
+    with target_connection(configured, autocommit=True) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT GET_LOCK('thhtck.pytest.isolation', 0) AS acquired")
+            if cursor.fetchone()["acquired"] != 1:
+                pytest.fail("Another pytest process owns the test database")
+        try:
+            yield
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT RELEASE_LOCK('thhtck.pytest.isolation')")
+
+
+@pytest.fixture(autouse=True)
+def isolated_database_state(request: pytest.FixtureRequest):
+    """Every DB test owns a restorable fixture, including legacy helpers."""
+    if not (request.node.get_closest_marker("integration") or request.node.get_closest_marker("db")):
+        yield None
+        return
+    request.getfixturevalue("exclusive_test_database")
+    configured = request.getfixturevalue("settings")
+    with preserve_database(configured) as before:
+        yield before
 
 DB_UNAVAILABLE_REASON = (
     "MySQL is not reachable at the configured host/port. "
@@ -28,7 +83,7 @@ DB_UNAVAILABLE_REASON = (
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    return load_settings(PROJECT_ROOT / "config" / "etl.yaml")
+    return load_settings()
 
 
 @pytest.fixture(scope="session")

@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .config import Settings, get_settings
+from .config import DQ_DIMENSIONS, Settings, get_settings
 from .models import LoadStats, RejectRecord, TransformResult
 
 _STUDENT_NULL_FIELDS = ("email", "lop", "khoa")
@@ -19,14 +20,77 @@ _LOAD_KEYS: dict[str, tuple[str, ...]] = {
 }
 _LOAD_FIELDS = ("inserted", "updated", "skipped")
 
-_DIMENSION_NAMES = (
-    "completeness",
-    "validity",
-    "uniqueness",
-    "consistency",
-    "timeliness",
-)
+_DIMENSION_NAMES = DQ_DIMENSIONS
 _EMPTY_DIMENSION = "—"
+
+# "warn" is the default so an existing config without dq.policy never blocks.
+_DEFAULT_POLICY = "warn"
+
+
+@dataclass(frozen=True)
+class DqBreach:
+    """One dimension below its configured minimum."""
+
+    dimension: str
+    value: float
+    minimum: float
+
+
+@dataclass(frozen=True)
+class DqGateResult:
+    """Outcome of evaluating the per-dimension DQ gate."""
+
+    policy: str
+    minimums: dict[str, float] = field(default_factory=dict)
+    breaches: tuple[DqBreach, ...] = ()
+
+    @property
+    def breached_dimensions(self) -> tuple[str, ...]:
+        return tuple(breach.dimension for breach in self.breaches)
+
+    @property
+    def failed(self) -> bool:
+        """True only when policy=fail and at least one dimension is below."""
+        return self.policy == "fail" and bool(self.breaches)
+
+
+def evaluate_dq_gate(
+    dimensions: Mapping[str, float | None],
+    settings: Settings | None = None,
+) -> DqGateResult:
+    """Compare each dimension with its ``dq.min_thresholds`` minimum.
+
+    ``None`` dimensions (zero denominator, no data) are never breached. No
+    Settings and no configured minimums means an empty result, which is the
+    fully backward-compatible path: the report is still produced but nothing
+    can block a load.
+    """
+    resolved = settings or get_settings()
+    policy = resolved.dq_policy or _DEFAULT_POLICY
+    minimums = dict(resolved.dq_min_thresholds or ())
+
+    breaches: list[DqBreach] = []
+    for name in _DIMENSION_NAMES:
+        minimum = minimums.get(name)
+        value = dimensions.get(name)
+        if minimum is None or value is None:
+            continue
+        if value < minimum:
+            breaches.append(
+                DqBreach(dimension=name, value=float(value), minimum=float(minimum))
+            )
+
+    return DqGateResult(policy=policy, minimums=minimums, breaches=tuple(breaches))
+
+
+def gate_section(gate: DqGateResult) -> dict[str, Any]:
+    """JSON-serializable summary embedded in ``dq_report.json``."""
+    return {
+        "policy": gate.policy,
+        "minimums": dict(gate.minimums),
+        "breached": list(gate.breached_dimensions),
+        "failed": gate.failed,
+    }
 
 
 def _dq_thresholds(settings: Settings | None) -> dict[str, float | None]:
@@ -244,8 +308,9 @@ def build_dq_report(
       STALE_RECORD rejects are correct idempotency, not inconsistency.
     - timeliness = 1 - FUTURE_DATE rejects / total input.
 
-    Any zero denominator yields ``None``. Flags are informational only and
-    never block the load.
+    Any zero denominator yields ``None``. The ``flags`` and ``gate`` sections
+    are informational here; ``pipeline.run`` decides whether ``gate`` blocks
+    the load based on ``dq.policy``.
     """
     combined_rejects = list(students.rejects) + list(payments.rejects)
     thresholds = _dq_thresholds(settings)
@@ -269,6 +334,7 @@ def build_dq_report(
         "dimension_details": details,
         "thresholds": thresholds,
         "flags": _flags(dimensions, thresholds),
+        "gate": gate_section(evaluate_dq_gate(dimensions, settings)),
     }
 
 

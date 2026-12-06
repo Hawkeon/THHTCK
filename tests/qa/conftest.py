@@ -61,14 +61,6 @@ PAYMENT_STAGING_COLUMNS = (
 ALLOWED_BATCH_STATUSES = {"RUNNING", "SUCCESS", "FAILED"}
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    """Register the integration marker without touching pytest.ini."""
-    config.addinivalue_line(
-        "markers",
-        "integration: requires the MySQL container etl_mysql on 127.0.0.1:3306",
-    )
-
-
 # ---------------------------------------------------------------------------
 # MySQL helpers
 # ---------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 """Load-layer tests against the real warehouse schema (C06).
 
-Covers insert / skip / update (SCD1), NULL timestamp semantics, FK resolution,
-orphan payments, and the rule that reject rows must survive a load rollback.
+Covers initial version / skip / new version (SCD2), NULL timestamp semantics,
+FK resolution, orphan payments, and the rule that reject rows must survive a
+load rollback.
 
 The tests use their own canonical fixtures (``SV98x`` / ``GD98xxxx``) and clean
 up only those rows.
@@ -24,7 +25,7 @@ from etl.load import (
 )
 from etl.models import LoadStats, PaymentCanonical, RejectRecord, StudentCanonical
 
-pytestmark = [pytest.mark.usefixtures("database"), pytest.mark.db]
+pytestmark = [pytest.mark.usefixtures("database"), pytest.mark.db, pytest.mark.integration]
 
 BASE_TIME = datetime(2025, 1, 1, 8, 0, 0)
 
@@ -143,11 +144,12 @@ def test_load_students_insert_skip_and_update(settings, cleanup, make_batch) -> 
 
     row = _fetch_one(
         settings,
-        "SELECT email FROM dim_sinh_vien WHERE ma_sv = %s",
+        "SELECT email FROM dim_sinh_vien WHERE ma_sv = %s AND is_current = 1",
         ("SV981",),
     )
     assert row is not None and row["email"] == "new@example.com"
-    assert _count_students(settings, ("SV981", "SV982")) == 2
+    # SV981 now has two history rows; SV982 still has one.
+    assert _count_students(settings, ("SV981", "SV982")) == 3
 
 
 def test_load_students_null_source_updated_at_rules(settings, cleanup, make_batch) -> None:
@@ -170,14 +172,21 @@ def test_load_students_null_source_updated_at_rules(settings, cleanup, make_batc
     incoming_null = load_students([_student("SV984", updated=None)], batch_id, settings)
     assert incoming_null == LoadStats(inserted=0, updated=0, skipped=1)
 
-    # Stored NULL, incoming has a value -> update.
+    # Stored NULL, incoming has a value -> the timestamp rule lets it through;
+    # SCD2 only opens a new version when an attribute actually changed.
     load_students([_student("SV985", updated=None)], batch_id, settings)
     incoming_value = load_students(
-        [_student("SV985", updated=BASE_TIME)],
+        [_student("SV985", updated=BASE_TIME, email="filled@example.com")],
         batch_id,
         settings,
     )
     assert incoming_value == LoadStats(inserted=0, updated=1, skipped=0)
+    row = _fetch_one(
+        settings,
+        "SELECT email FROM dim_sinh_vien WHERE ma_sv = %s AND is_current = 1",
+        ("SV985",),
+    )
+    assert row is not None and row["email"] == "filled@example.com"
     assert _count_rejects(settings, batch_id, "STALE_RECORD", "SKIPPED") == 2
 
 

@@ -60,6 +60,15 @@ def _purge(settings: Settings, batch_id: str) -> None:
     with target_connection(settings, autocommit=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
+                "DELETE FROM fact_thanh_toan WHERE etl_batch_id = %s", (batch_id,)
+            )
+            cursor.execute(
+                "DELETE FROM dim_sinh_vien WHERE etl_batch_id = %s "
+                "AND NOT EXISTS (SELECT 1 FROM fact_thanh_toan "
+                "WHERE fact_thanh_toan.student_sk = dim_sinh_vien.student_sk)",
+                (batch_id,),
+            )
+            cursor.execute(
                 "DELETE FROM stg_sinh_vien WHERE batch_id = %s", (batch_id,)
             )
             cursor.execute(
@@ -68,7 +77,13 @@ def _purge(settings: Settings, batch_id: str) -> None:
             cursor.execute(
                 "DELETE FROM etl_reject WHERE batch_id = %s", (batch_id,)
             )
-            cursor.execute("DELETE FROM etl_batch WHERE batch_id = %s", (batch_id,))
+            cursor.execute(
+                "DELETE FROM etl_batch WHERE batch_id = %s "
+                "AND NOT EXISTS (SELECT 1 FROM dim_sinh_vien WHERE etl_batch_id = %s) "
+                "AND NOT EXISTS (SELECT 1 FROM fact_thanh_toan WHERE etl_batch_id = %s) "
+                "AND NOT EXISTS (SELECT 1 FROM etl_watermark WHERE last_batch_id = %s)",
+                (batch_id, batch_id, batch_id, batch_id),
+            )
     # Windows keeps etl.log locked while the handler is open; close handlers
     # before removing the per-run artifact directory.
     etl_logger = logging.getLogger("etl")
@@ -76,6 +91,55 @@ def _purge(settings: Settings, batch_id: str) -> None:
         etl_logger.removeHandler(handler)
         handler.close()
     shutil.rmtree(artifacts_dir, ignore_errors=True)
+
+
+def _business_keys(settings: Settings) -> tuple[set[str], set[str]]:
+    """Rows that existed before a pipeline run (cleanup boundary)."""
+    with target_connection(settings) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT ma_sv FROM dim_sinh_vien")
+            students = {row["ma_sv"] for row in cursor.fetchall()}
+            cursor.execute("SELECT ma_giao_dich FROM fact_thanh_toan")
+            payments = {row["ma_giao_dich"] for row in cursor.fetchall()}
+    return students, payments
+
+
+def _delete_new_business_keys(
+    settings: Settings, before: tuple[set[str], set[str]]
+) -> None:
+    """Remove dim/fact rows a successful chaos run inserted into a clean target.
+
+    ``_purge`` only owns batch-scoped rows. On a fresh warehouse the normal-run
+    test is the first full load, so its dim/fact upserts would otherwise stay
+    behind pointing at a batch row ``_purge`` just deleted.
+    """
+    before_students, before_payments = before
+    current_students, current_payments = _business_keys(settings)
+    new_payments = current_payments - before_payments
+    new_students = current_students - before_students
+    if not new_payments and not new_students:
+        return
+    with target_connection(settings, autocommit=True) as connection:
+        with connection.cursor() as cursor:
+            if new_payments:
+                placeholders = ", ".join(["%s"] * len(new_payments))
+                cursor.execute(
+                    f"DELETE FROM fact_thanh_toan "
+                    f"WHERE ma_giao_dich IN ({placeholders})",
+                    tuple(new_payments),
+                )
+            if new_students:
+                placeholders = ", ".join(["%s"] * len(new_students))
+                cursor.execute(
+                    f"DELETE FROM fact_thanh_toan WHERE student_sk IN "
+                    f"(SELECT student_sk FROM dim_sinh_vien "
+                    f"WHERE ma_sv IN ({placeholders}))",
+                    tuple(new_students),
+                )
+                cursor.execute(
+                    f"DELETE FROM dim_sinh_vien WHERE ma_sv IN ({placeholders})",
+                    tuple(new_students),
+                )
 
 
 def _counts_json(settings: Settings, batch_id: str) -> dict[str, Any]:
@@ -131,6 +195,7 @@ def test_normal_run_writes_no_chaos_key(
     fixed = _fixed_uuid(8)
     batch_id = str(fixed)
     _purge(settings, batch_id)
+    before = _business_keys(settings)
     monkeypatch.setattr("etl.pipeline.uuid.uuid4", lambda: fixed)
 
     try:
@@ -141,6 +206,7 @@ def test_normal_run_writes_no_chaos_key(
         assert batch is not None and batch["status"] == "SUCCESS"
     finally:
         _purge(settings, batch_id)
+        _delete_new_business_keys(settings, before)
 
 
 def test_unknown_chaos_mode_is_rejected(settings: Settings) -> None:

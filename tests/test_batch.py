@@ -8,7 +8,7 @@ import pytest
 
 from etl.batch import finish_batch, get_batch, update_batch_counts
 
-pytestmark = [pytest.mark.usefixtures("database"), pytest.mark.db]
+pytestmark = [pytest.mark.usefixtures("database"), pytest.mark.db, pytest.mark.integration]
 
 
 def test_create_update_finish_and_get_batch(settings, make_batch) -> None:

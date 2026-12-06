@@ -45,20 +45,21 @@ mọi bước ──► etl_batch + artifacts + dq_report
 |---|---|
 | `stg_sinh_vien` | Dữ liệu CSV thô |
 | `stg_thanh_toan` | Dữ liệu MySQL thô |
-| `dim_sinh_vien` | Sinh viên đã chuẩn hóa |
+| `dim_sinh_vien` | Sinh viên đã chuẩn hóa, SCD Type 2 (mỗi `ma_sv` có lịch sử phiên bản) |
 | `fact_thanh_toan` | Giao dịch đã chuẩn hóa |
 | `etl_batch` | Audit từng lần chạy |
 | `etl_reject` | Audit bản ghi bị loại/skip |
+| `etl_watermark` | Watermark `updated_at` bền vững cho từng nguồn (incremental) |
 
 ### 3.2. Khóa
 
 | Đối tượng | Business key | Surrogate key |
 |---|---|---|
-| Sinh viên | `ma_sv` (`^SV\d{3}$`) | `student_sk` |
+| Sinh viên | `ma_sv` (`^SV\d{3}$`) | `student_sk` (mỗi phiên bản một giá trị) |
 | Giao dịch | `ma_giao_dich` (`^GD\d{6}$`) | `payment_sk` |
 
-- Unique index trên business key là chốt chặn cuối cùng.
-- `fact_thanh_toan.student_sk` là FK tới `dim_sinh_vien.student_sk`.
+- `dim_sinh_vien` là SCD2: unique `(ma_sv, version)`; mỗi `ma_sv` có **đúng một** phiên bản mở (`is_current = 1`, `valid_to IS NULL`) do `load_students` bảo đảm và test kiểm chứng. Cột: `valid_from DATETIME(6) NOT NULL`, `valid_to DATETIME(6) NULL`, `is_current TINYINT(1)`, `version INT` (bắt đầu từ 1).
+- `fact_thanh_toan.student_sk` là FK tới `dim_sinh_vien.student_sk` và trỏ tới phiên bản dimension đúng ngày thanh toán (xem §10.6).
 - `etl_reject.batch_id` là FK tới `etl_batch.batch_id`.
 
 ---
@@ -147,8 +148,18 @@ class RejectRecord(BaseModel):
 
 ```python
 # etl/extract.py — A
-def extract_students(batch_id: str, settings: Settings | None = None) -> int: ...
-def extract_payments(batch_id: str, settings: Settings | None = None) -> int: ...
+def extract_students(
+    batch_id: str,
+    settings: Settings | None = None,
+    *,
+    since: datetime | None = None,
+) -> int: ...
+def extract_payments(
+    batch_id: str,
+    settings: Settings | None = None,
+    *,
+    since: datetime | None = None,
+) -> int: ...
 
 # etl/rules.py — B (pure functions, no DB)
 def normalize_student_id(value: str) -> str: ...
@@ -226,11 +237,32 @@ def finish_batch(
     status: str,
     error_message: str | None = None,
     settings: Settings | None = None,
+    *,
+    watermarks: Mapping[str, datetime] | None = None,
 ) -> None: ...
 def get_batch(batch_id: str, settings: Settings | None = None) -> dict | None: ...
 
+# etl/watermark.py — C
+def read_watermarks(
+    settings: Settings | None = None,
+) -> dict[str, datetime | None]: ...
+def batch_source_maxima(
+    batch_id: str,
+    settings: Settings | None = None,
+) -> dict[str, datetime]: ...
+def effective_since(
+    watermarks: Mapping[str, datetime | None],
+    source: str,
+    overlap_seconds: int = 0,
+) -> datetime | None: ...
+
 # etl/pipeline.py — C
-def run(settings: Settings | None = None, dry_run: bool = False) -> int: ...
+def run(
+    settings: Settings | None = None,
+    dry_run: bool = False,
+    chaos: str | None = None,
+    incremental: bool | None = None,
+) -> int: ...
 ```
 
 **Quy ước transaction:** `load_students` / `load_payments` nhận `connection` tùy chọn. Nếu có, caller sở hữu transaction; hàm **không** commit, rollback hoặc close connection đó.
@@ -244,8 +276,10 @@ def run(settings: Settings | None = None, dry_run: bool = False) -> int: ...
 - `extract_*` trả số dòng đã insert vào staging.
 - `transform_*` trả `TransformResult` đã `finalize()`.
 - `load_rejects` trả số dòng đã ghi.
-- `load_*` trả `LoadStats`.
+- `load_*` trả `LoadStats`. Với `dim_sinh_vien` SCD2, số liệu tính theo **phiên bản**: `inserted` = phiên bản 1 của một `ma_sv` mới, `updated` = một phiên bản mới thay phiên bản đang mở, `skipped` = không ghi phiên bản nào (stale/equal, hoặc timestamp mới hơn nhưng thuộc tính không đổi).
 - `run` trả `0` thành công, `1` thất bại.
+- `since=None` là full snapshot; khi có `since`, extract chỉ lấy dòng có `updated_at > since` (xem §7.1).
+- `finish_batch(..., watermarks=...)` chỉ hợp lệ với `status="SUCCESS"`; batch row và watermark commit trong cùng một transaction.
 
 ---
 
@@ -268,7 +302,36 @@ create_batch(RUNNING)  [commit ngay]
 - Batch row phải tồn tại kể cả khi pipeline lỗi.
 - Reject được ghi bằng connection riêng/autocommit để không mất khi load rollback.
 - `STALE_RECORD`/`SKIPPED` sinh trong load cũng vậy: ghi bằng connection autocommit riêng ngay sau khi upsert, **không** nằm trên transaction dim/fact; chúng sống sót rollback và được đọc lại sau commit.
-- `run_mode`: `FULL` hoặc `DRY_RUN`.
+- `run_mode`: `FULL`, `DRY_RUN` hoặc `INCREMENTAL`.
+- Batch `SUCCESS` và watermark (`etl_watermark`) được ghi trong **cùng một transaction**. Batch `FAILED` hoặc transaction bị rollback không bao giờ đổi watermark.
+- Dry run không load kho nên **không** advance watermark.
+
+### 7.1. Incremental extraction và watermark
+
+Mỗi nguồn có một dòng trong `etl_watermark`:
+
+| `source_name` | Nguồn | Giá trị |
+|---|---|---|
+| `students` | `data/raw/sinh_vien.csv` | `MAX(updated_at)` của slice đã extract trong batch `SUCCESS` gần nhất |
+| `payments` | `payment_db.thanh_toan` | `MAX(updated_at)` của slice đã extract trong batch `SUCCESS` gần nhất |
+
+> Volume cũ tạo trước tính năng này cần chạy một lần `sql/warehouse/02_incremental.sql` (thêm giá trị `INCREMENTAL` cho `chk_batch_run_mode` và bảng `etl_watermark`). Volume mới đã có sẵn trong `01_schema.sql`.
+>
+> Volume cũ tạo trước SCD2 cần chạy thêm một lần `sql/warehouse/02_scd2.sql` (thêm `valid_from`/`valid_to`/`is_current`/`version`, backfill các dòng SCD1 thành phiên bản 1 đang mở, thay `UNIQUE(ma_sv)` bằng `UNIQUE(ma_sv, version)`). Script idempotent, không xoá dữ liệu; volume mới đã có sẵn layout SCD2 từ `01_schema.sql`.
+
+Quy tắc:
+
+1. **Mặc định vẫn là full snapshot** (`batch.mode: full`, không truyền `--incremental`). Full đọc toàn bộ nguồn, không bị watermark thu hẹp.
+2. `--incremental` (hoặc `batch.mode: incremental`) lấy đúng slice `updated_at > watermark` cho từng nguồn. So sánh là **strict**.
+3. Nguồn chưa có watermark (lần chạy đầu, DB mới, hoặc watermark bị xoá) → chạy full cho nguồn đó; sau `SUCCESS` watermark được tạo.
+4. Watermark = max `updated_at` **parse được** trong staging của batch hiện tại, không đọc lại nguồn. Vì vậy thay đổi nguồn đồng thời không thể đẩy watermark vượt qua dòng batch chưa thấy.
+5. Watermark chỉ tiến (monotonic). Overlap hoặc batch lỗi không làm nó lùi.
+6. **Late-arriving row** mang `updated_at` ≤ watermark (ví dụ upstream sửa muộn nhưng giữ timestamp cũ) **không** được incremental lấy. Đây là policy có chủ ý:
+   - chạy full snapshot để đối soát (mặc định, không cần flag), hoặc
+   - đặt `incremental.overlap_seconds > 0` để mở cửa sổ lấy lại các dòng gần watermark; load vẫn idempotent nên dòng lặp bị `STALE_RECORD`/skip, hoặc
+   - xoá dòng watermark tương ứng để nguồn đó chạy full lại.
+7. Dòng có `updated_at` **không parse được** luôn được đưa vào slice (không làm mất dữ liệu); transform xử lý/reject như bình thường và dòng đó không tham gia tính watermark.
+8. `input_count` của transform = số dòng của **slice** đã extract, nên `input = valid + reject` vẫn đúng theo từng nguồn; audit `etl_batch`, `etl_reject`, `counts.json` giữ nguyên nghĩa.
 
 ---
 
@@ -305,6 +368,7 @@ create_batch(RUNNING)  [commit ngay]
 | `INVALID_HEADER` | Fatal | Thiếu/sai cột CSV | Dừng batch |
 | `INVALID_SCHEMA` | Fatal | Schema bảng nguồn lệch danh sách cột kỳ vọng (`source.expected_columns`) | Dừng batch |
 | `INVALID_ENCODING` | Fatal | Không đọc được file | Dừng batch |
+| `DQ_THRESHOLD_EXCEEDED` | Fatal | `dq.policy=fail` và một dimension dưới `dq.min_thresholds` | Dừng batch trước khi load dim/fact; reject transform vẫn durable |
 | `DB_UNAVAILABLE` | Fatal | Không kết nối DB | Dừng batch |
 | `UNKNOWN_ERROR` | Fatal | Lỗi không xác định | Dừng batch, log stacktrace |
 
@@ -331,12 +395,14 @@ create_batch(RUNNING)  [commit ngay]
 - Giữ bản đầu tiên; các bản còn lại tạo `RejectRecord` với `rule_code=DUPLICATE`, `disposition=SUPERSEDED`.
 - Nếu `source_updated_at` null: dùng `row_no` làm tie-breaker; ghi rõ trong lý do.
 
-### 10.3. Stale
+### 10.3. Stale và SCD2
 
-- Khi load, nếu `source_updated_at` của bản mới **nhỏ hơn hoặc bằng** bản đã có trong đích:
-  - Không ghi đè.
+- Khi load, nếu `source_updated_at` của bản mới **nhỏ hơn hoặc bằng** `source_updated_at` của phiên bản đang mở trong đích:
+  - Không ghi đè, không tạo phiên bản mới.
   - `LoadStats.skipped += 1`.
   - Ghi `etl_reject` với `STALE_RECORD` / `SKIPPED` nếu C có ngữ cảnh batch.
+- Nếu timestamp mới hơn nhưng `ho_ten`, `ngay_sinh`, `email`, `lop`, `khoa` **không đổi**: bỏ qua, `LoadStats.skipped += 1`, **không** ghi `STALE_RECORD` (dữ liệu không stale, chỉ không có gì để version).
+- Nếu timestamp mới hơn và có ít nhất một thuộc tính đổi: đóng phiên bản đang mở và mở phiên bản kế tiếp (xem §10.6).
 
 ### 10.4. Orphan
 
@@ -351,6 +417,28 @@ create_batch(RUNNING)  [commit ngay]
 |---|---|
 | CSV | `ma_sv`, `ho_ten`, `ngay_sinh`, `updated_at` |
 | MySQL | `ma_giao_dich`, `ma_sv`, `so_tien`, `ngay_thanh_toan`, `hoc_ky`, `trang_thai`, `updated_at` |
+
+### 10.6. SCD Type 2 cho `dim_sinh_vien`
+
+**Cột:** `student_sk` (surrogate, PK, mỗi phiên bản một giá trị), `ma_sv` (business key), các thuộc tính `ho_ten`/`ngay_sinh`/`email`/`lop`/`khoa`, `source_updated_at`, `valid_from`, `valid_to`, `is_current`, `version`, `etl_batch_id`, `updated_at`.
+
+**Quy tắc version (do `load_students`):**
+
+1. `ma_sv` chưa có trong dim → insert `version = 1`, `valid_from = source_updated_at` (nếu NULL thì dùng thời điểm load), `valid_to = NULL`, `is_current = 1`.
+2. `source_updated_at` mới **lớn hơn** timestamp của phiên bản mở và thuộc tính đổi → đóng phiên bản cũ: `valid_to = source_updated_at` của bản mới, `is_current = 0`; insert phiên bản mới với `version = max(version) + 1`, `valid_from = valid_to` của bản cũ, `valid_to = NULL`, `is_current = 1`.
+3. Khoảng hiệu lực là **half-open**: `valid_from <= t < valid_to`; phiên bản mở (`valid_to IS NULL`) phủ mọi thời điểm sau `valid_from`.
+4. Nếu timestamp mới không lớn hơn `valid_from` đang lưu (trường hợp bản đầu có `source_updated_at` NULL), transition được kẹp về `valid_from + 1 microsecond` để không tạo khoảng nghịch.
+5. Replay cùng snapshot (timestamp bằng nhau) → 0 phiên bản mới; mọi bản ghi tính `skipped`/`STALE_RECORD` như §10.3.
+6. Bất biến: mỗi `ma_sv` có đúng một phiên bản mở; `LoadStats` đếm theo phiên bản (xem §6).
+
+**Resolve `fact_thanh_toan.student_sk` theo ngày thanh toán (do `load_payments`):**
+
+- Chọn phiên bản có `valid_from <= ngay_thanh_toan < valid_to`; `valid_to IS NULL` phủ các ngày sau đó. `ngay_thanh_toan` là DATE nên được so ở `00:00:00`.
+- Fallback xác định khi không có phiên bản nào phủ ngày:
+  - ngày trước phiên bản sớm nhất → chọn phiên bản sớm nhất;
+  - ngày sau phiên bản muộn nhất nhưng không có bản mở (dữ liệu bất thường) → chọn phiên bản muộn nhất.
+  - Tie-break: `version`, rồi `student_sk`.
+- Payment được insert/update sẽ luôn ghi `student_sk` đã resolve; payment stale/equal bị skip theo §10.3 nên `student_sk` cũ (đúng as-of tại thời điểm load trước) được giữ nguyên.
 
 ---
 
@@ -409,8 +497,27 @@ rules:
   email_regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 batch:
+  # full (mặc định) hoặc incremental; CLI --incremental thắng config.
   mode: full
+
+dq:
+  warn_below: 0.90
+  fail_below: 0.75
+  policy: warn            # warn | fail
+  min_thresholds:         # per-dimension minimum, 0..1
+    completeness: 0.90
+    validity: 0.90
+    uniqueness: 0.95
+    consistency: 0.95
+    timeliness: 0.95
+
+incremental:
+  # Cửa sổ late-arrival, giây. 0 = biên strict updated_at > watermark.
+  overlap_seconds: 0
 ```
+
+- `dq.policy` mặc định là `warn`; bỏ `policy` và `min_thresholds` giữ nguyên hành vi cũ (chỉ báo cáo, không chặn load).
+- `dq.min_thresholds` chỉ chứa các dimension trong `completeness`, `validity`, `uniqueness`, `consistency`, `timeliness`; giá trị ngoài khoảng 0..1 hoặc tên dimension lạ là `ConfigError`.
 
 `.env`:
 
@@ -431,8 +538,12 @@ TARGET_DB=edu_dw
 ```powershell
 python -m etl run
 python -m etl run --dry-run
+python -m etl run --incremental
 python -m etl run --config config/etl.yaml
 ```
+
+- `--incremental`: chỉ extract dòng mới hơn watermark; lần đầu chưa có watermark thì nguồn đó chạy full. Không truyền flag và `batch.mode: full` → full snapshot (mặc định). Xem §7.1.
+- `--dry-run` kết hợp `--incremental` vẫn extract slice nhưng không load và **không** advance watermark.
 
 - Exit code `0`: thành công.
 - Exit code `1`: lỗi ETL dự kiến.

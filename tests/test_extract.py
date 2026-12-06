@@ -21,6 +21,8 @@ from etl.extract import PAYMENT_SOURCE_COLUMNS, extract_payments, extract_studen
 
 HEADER = "ma_sv,ho_ten,ngay_sinh,email,lop,khoa,updated_at\n"
 
+pytestmark = pytest.mark.integration
+
 VALID_ROWS = [
     " sv-1 ,Nguyễn Văn An,15/03/2004,sv001@example.edu.vn,CNTT1,Công nghệ thông tin,2025-01-10 08:00:00",
     "SV-002,Trần Thị Bình,2004-04-16,sv002@example.edu.vn,CNTT2,Kỹ thuật phần mềm,2025-01-11 08:00:00",

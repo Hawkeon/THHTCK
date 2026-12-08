@@ -21,8 +21,20 @@ def test_db_alias_obeys_both_selections(tmp_path, level):
     path.write_text(text, encoding='utf-8')
     (tmp_path/'test_pure.py').write_text('def test_pure():\n    assert True\n',encoding='utf-8')
     env = {**os.environ, 'PYTHONPATH': str(PROJECT_ROOT)}
+    # Keep the temporary config on the same drive as tmp_path. Using the
+    # project's pytest.ini directly makes pytest compute a cross-drive rootdir
+    # on Windows and scan C:\Documents and Settings during collection.
+    local_ini = tmp_path / 'pytest.ini'
+    local_ini.write_text(
+        '[pytest]\n'
+        f'pythonpath = {PROJECT_ROOT.as_posix()}\n'
+        'markers =\n'
+        '    db: legacy alias for a test that needs MySQL (also marked integration)\n'
+        '    integration: opens MySQL, directly or through fixtures\n',
+        encoding='utf-8',
+    )
     for selection, collect in [('not integration', False), ('integration', True)]:
-        args = [sys.executable, '-B', '-m', 'pytest', '-c', str(PROJECT_ROOT/'pytest.ini'), str(tmp_path), '-m', selection, '-q', '-o', 'addopts=']
+        args = [sys.executable, '-B', '-m', 'pytest', '-c', str(local_ini), str(tmp_path), '-m', selection, '-q', '-o', 'addopts=']
         if collect:
             args.append('--collect-only')
         result = subprocess.run(args, cwd=tmp_path, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)

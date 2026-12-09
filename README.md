@@ -6,7 +6,9 @@ Dự án nhỏ minh họa quy trình **ETL** từ hai nguồn độc lập:
 - **Finance:** MySQL `payment_db.thanh_toan`.
 - **Đích:** MySQL `edu_dw` với `dim_sinh_vien`, `fact_thanh_toan` và các bảng audit.
 
-> **Trạng thái hiện tại (nhánh `feat/C-e2e`, sau khi merge A + B vào `dev`):** toàn bộ pipeline chạy end-to-end thật trên MySQL — extract (A), transform/DQ (B), load/batch/pipeline/CLI (C). Bằng chứng chạy thật: [`docs/test-evidence.md`](docs/test-evidence.md).
+> **Trạng thái hiện tại (nhánh `dev`):** pipeline chạy end-to-end thật trên MySQL — extract, transform/DQ, load SCD2, batch/pipeline/CLI, verify/trace/doctor/retention. Bằng chứng: [`docs/evidence/acceptance-report.md`](docs/evidence/acceptance-report.md) (16/16 PASS).
+>
+> **Bản đồ tương tác:** mở [`docs/etl-explorer/index.html`](docs/etl-explorer/index.html) để bấm theo luồng, xem từng bước → hàm → biến và các lab Watermark/SCD2/DQ/Idempotency/Chaos.
 
 ### Trạng thái module
 
@@ -14,7 +16,7 @@ Dự án nhỏ minh họa quy trình **ETL** từ hai nguồn độc lập:
 |---|---|---|
 | `etl/extract.py` | A | Xong — CSV + MySQL → landing + staging |
 | `etl/rules.py`, `etl/transform.py`, `etl/dq.py` | B | Xong — normalize, validate, dedup, DQ report |
-| `etl/load.py` | C | Xong (C02) — insert/skip/update SCD1, reject, orphan |
+| `etl/load.py` | C | Xong — SCD2 dim, fact theo ngày giao dịch, reject/stale, orphan |
 | `etl/batch.py` | C | Xong (C03) — vòng đời `RUNNING → SUCCESS/FAILED` |
 | `etl/pipeline.py` | C | Xong (C04) — 10 bước, transaction/rollback, artifacts |
 | `etl/__main__.py` | C | Xong (C05) — `run`, `--dry-run`, `--config`, exit 0/1 |

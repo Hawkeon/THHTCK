@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="ETL Explorer — bản đồ tương tác luồng dữ liệu, hàm và biến của dự án Chủ đề 02.">
+  <title>ETL Explorer — Chủ đề 02</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" id="menuBtn" aria-label="Mở menu">☰</button>
+
+      <a class="brand" href="#/" aria-label="Về bản đồ">
+        <span class="brand-mark">ETL</span>
+        <span class="brand-text">
+          <strong>ETL Explorer</strong>
+          <small>Chủ đề 02 · Data Flow</small>
+        </span>
+      </a>
+
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Tìm node, hàm, bảng... ( / )"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Tìm kiếm node, hàm, bảng"
+        >
+        <div class="search-results" id="searchResults" hidden></div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn ghost" id="tourBtn" title="Đi tuần tự qua các node">▶ Tour</button>
+        <button class="icon-btn" id="themeBtn" aria-label="Đổi giao diện sáng/tối">◐</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar" aria-label="Danh mục kiến thức">
+        <div class="sidebar-head">
+          <span>Bản đồ kiến thức</span>
+          <button class="icon-btn only-mobile" id="closeSidebar" aria-label="Đóng menu">×</button>
+        </div>
+        <nav class="nav" id="nav"></nav>
+        <div class="sidebar-foot">
+          <a id="repoLink" href="#" target="_blank" rel="noreferrer">GitHub repo ↗</a>
+          <span>commit <code id="commitLabel">cf2359d</code></span>
+        </div>
+      </aside>
+      <div class="scrim" id="scrim" hidden></div>
+
+      <main class="main" id="main">
+        <section class="view map-view" id="mapView">
+          <div class="map-hero">
+            <div class="eyebrow">BẢN ĐỒ TƯƠNG TÁC</div>
+            <h1>Dữ liệu chảy qua đâu?</h1>
+            <p class="lead">
+              Bấm một tầng, rồi bấm một chip để đi từ luồng tổng quát xuống
+              <strong>các bước → hàm → biến → SQL</strong>. Các node như
+              Watermark, SCD2, DQ Gate, Idempotency và Chaos có lab thực hành.
+            </p>
+            <div class="hero-stats" id="heroStats"></div>
+          </div>
+
+          <div class="map-toolbar">
+            <div class="legend">
+              <span><i class="dot dot-setup"></i> Nền</span>
+              <span><i class="dot dot-extract"></i> Extract</span>
+              <span><i class="dot dot-transform"></i> Transform</span>
+              <span><i class="dot dot-load"></i> Load</span>
+              <span><i class="dot dot-audit"></i> Audit</span>
+            </div>
+            <div class="mode-toggle" role="group" aria-label="Chế độ chạy">
+              <button type="button" data-mode="full" class="active">Full snapshot</button>
+              <button type="button" data-mode="incremental">Incremental</button>
+            </div>
+          </div>
+
+          <div class="mode-banner" id="modeBanner"></div>
+          <div class="pipeline" id="pipeline"></div>
+
+          <div class="map-foot">
+            <div class="map-foot-card">
+              <strong>Đọc nhanh trong 30 giây</strong>
+              <p>
+                Nguồn → Extract → Staging → Transform → DQ Gate → Load (SCD2 + Fact)
+                → Audit/Finish. Nhánh <button class="linkish" data-node="watermark">Watermark</button>
+                là thứ quyết định lần chạy incremental bắt đầu từ đâu.
+              </p>
+            </div>
+            <div class="map-foot-card">
+              <strong>Muốn xem code?</strong>
+              <p>
+                Mỗi node có tab <em>Hàm &amp; biến</em>; mỗi hàm có file, input/output,
+                bảng biến và snippet. Bấm tên hàm trong tab <em>Các bước</em> để nhảy thẳng.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="view detail-view" id="detailView" hidden>
+          <button class="back-btn" id="backBtn">← Bản đồ luồng</button>
+          <div id="detailContent"></div>
+        </section>
+      </main>
+    </div>
+
+    <div class="tour-bar" id="tourBar" hidden>
+      <div class="tour-info">
+        <span class="tour-kicker">TOUR</span>
+        <span id="tourLabel">—</span>
+      </div>
+      <div class="tour-actions">
+        <button class="btn ghost" id="tourPrev">← Trước</button>
+        <button class="btn primary" id="tourNext">Tiếp →</button>
+        <button class="btn ghost" id="tourExit">Thoát</button>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <div style="padding:24px;color:#fff;background:#0b1224">
+      Cần bật JavaScript để xem bản đồ tương tác.
+    </div>
+  </noscript>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -7,8 +7,6 @@ Dự án nhỏ minh họa quy trình **ETL** từ hai nguồn độc lập:
 - **Đích:** MySQL `edu_dw` với `dim_sinh_vien`, `fact_thanh_toan` và các bảng audit.
 
 > **Trạng thái hiện tại (nhánh `dev`):** pipeline chạy end-to-end thật trên MySQL — extract, transform/DQ, load SCD2, batch/pipeline/CLI, verify/trace/doctor/retention. Bằng chứng: [`docs/evidence/acceptance-report.md`](docs/evidence/acceptance-report.md) (16/16 PASS).
->
-> **Bản đồ tương tác:** mở [`docs/etl-explorer/index.html`](docs/etl-explorer/index.html) để bấm theo luồng, xem từng bước → hàm → biến và các lab Watermark/SCD2/DQ/Idempotency/Chaos.
 
 ### Trạng thái module
 
